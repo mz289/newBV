@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,9 +129,19 @@ private fun UserSpaceScreen(
 
     focusSaver.RestoreFocus()
 
-    // 切换栏目/排序时回到网格顶部，避免停留在旧内容的滚动位置
+    // 切换栏目/排序时回到网格顶部，避免停留在旧内容的滚动位置。
+    // 仅当栏目/排序在本页生命周期内真正变化时才回顶：从详情页返回时本页重组、
+    // effect 会重跑，此时栏目/排序未变，必须保留 gridState（rememberSaveable）
+    // 恢复出的滚动位置——否则焦点恢复会对视口外的原卡片触发 bring-into-view
+    // 动画滚动，表现为返回后列表从顶部自动滚回原焦点。
+    var anchoredSection by remember { mutableStateOf(state.section) }
+    var anchoredOrder by remember { mutableStateOf(state.order) }
     LaunchedEffect(gridState, state.section, state.order) {
-        gridState.scrollToItem(0)
+        if (state.section != anchoredSection || state.order != anchoredOrder) {
+            anchoredSection = state.section
+            anchoredOrder = state.order
+            gridState.scrollToItem(0)
+        }
     }
 
     val displayedItemCount =

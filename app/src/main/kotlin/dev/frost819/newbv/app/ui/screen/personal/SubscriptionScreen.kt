@@ -14,7 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -83,8 +85,15 @@ fun SubscriptionScreen(
         viewModel.exitSubscriptionFolder()
     }
 
+    // 进入订阅夹时回到网格顶部；仅当夹 id 真正变化时才回顶——
+    // 从视频详情返回时本页重组、effect 重跑，须保留 gridState 恢复出的
+    // 滚动位置，否则焦点恢复会对视口外的原卡片触发动画滚动。
+    var anchoredFolderId by remember { mutableStateOf(currentFolder?.id) }
     LaunchedEffect(currentFolder?.id) {
-        gridState.scrollToItem(0)
+        if (currentFolder?.id != anchoredFolderId) {
+            anchoredFolderId = currentFolder?.id
+            gridState.scrollToItem(0)
+        }
     }
 
     if (currentFolder == null &&
