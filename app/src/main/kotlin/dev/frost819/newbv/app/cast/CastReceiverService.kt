@@ -58,16 +58,19 @@ class CastReceiverService : Service() {
             requestLogger = requestLogger,
             scope = scope,
         )
-        runCatching {
-            // socket bind / 网卡枚举不在主线程做（Service.onCreate 在主线程）
-            scope.launch {
+        // socket bind / 网卡枚举不在主线程做（Service.onCreate 在主线程）。
+        // 失败处理必须放进协程体内：runCatching 包住 launch 调度捕获不到协程内部
+        // 的 bind 失败（端口冲突是运行时常态，如 debug/release 双包共存），
+        // 未捕获异常会走默认 handler 直接崩进程
+        scope.launch {
+            runCatching {
                 httpServer?.start()
                 ssdpServer?.start()
                 requestLogger.log("Cast receiver active addresses=${CastNetworkUtil.localIpv4Addresses()}")
+            }.onFailure {
+                logger.warn(it) { "Start cast receiver failed" }
+                stopSelf()
             }
-        }.onFailure {
-            logger.warn(it) { "Start cast receiver failed" }
-            stopSelf()
         }
     }
 
