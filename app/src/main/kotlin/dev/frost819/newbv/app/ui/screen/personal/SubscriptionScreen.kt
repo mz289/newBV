@@ -29,10 +29,12 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import dev.frost819.newbv.app.entity.personal.FavoriteSortOrder
 import dev.frost819.newbv.app.ui.component.EmptyTip
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.InfiniteScrollEffect
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.SortChipRow
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videoCardGridCells
@@ -139,6 +141,19 @@ fun SubscriptionScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+
+        // 订阅夹内容排序：仅订阅的收藏夹生效（合集内容接口不支持排序维度）
+        if (currentFolder != null && currentFolder.type == CollectedFavoriteType.Folder) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SortChipRow(
+                    options = FavoriteSortOrder.entries.map { it to it.label },
+                    selected = state.subscriptionSortOrder,
+                    onSelect = { viewModel.selectSubscriptionSortOrder(it) },
+                    focusSaver = focusSaver,
+                    keyPrefix = "subscription_sort",
+                )
+            }
         }
 
         if (currentFolder == null) {

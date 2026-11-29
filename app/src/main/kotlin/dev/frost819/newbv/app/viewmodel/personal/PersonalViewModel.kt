@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.frost819.newbv.app.entity.personal.FavoriteSortOrder
 import dev.frost819.newbv.app.viewmodel.common.LOAD_TIMEOUT_MS
 import dev.frost819.newbv.app.viewmodel.common.rethrowUnlessTimeout
 import dev.frost819.newbv.biliapi.entity.CollectedFavoriteFolder
@@ -89,6 +90,7 @@ data class PersonalUiState(
     val favoriteError: Boolean = false,
     val favoriteHasMore: Boolean = true,
     val currentFolderId: Long = -1L,
+    val favoriteSortOrder: FavoriteSortOrder = FavoriteSortOrder.RecentFav,
     val subscriptionFolders: List<CollectedFavoriteFolder> = emptyList(),
     val subscriptionLoading: Boolean = false,
     val subscriptionError: Boolean = false,
@@ -98,6 +100,7 @@ data class PersonalUiState(
     val subscriptionItemsError: Boolean = false,
     val subscriptionItemsHasMore: Boolean = false,
     val currentSubscriptionFolder: CollectedFavoriteFolder? = null,
+    val subscriptionSortOrder: FavoriteSortOrder = FavoriteSortOrder.RecentFav,
     val followingSeasons: List<FollowingSeason> = emptyList(),
     val followingLoading: Boolean = false,
     val followingError: Boolean = false,
@@ -356,6 +359,7 @@ class PersonalViewModel
                                 mediaId = folderId,
                                 pageNumber = favoritePageNumber,
                                 preferApiType = Prefs.apiType,
+                                order = _uiState.value.favoriteSortOrder.apiValue,
                             )
                         favoritePageNumber++
                         val videoItems =
@@ -394,6 +398,21 @@ class PersonalViewModel
                 )
             }
             loadFavoriteFolders()
+        }
+
+        /**
+         * 切换收藏夹内容排序。
+         *
+         * 服务端按 [order] 全量排序后分页，切换时重置分页重新加载当前收藏夹；
+         * 排序未变化时忽略（切换收藏夹 Tab 等场景的重组重入）。
+         */
+        fun selectFavoriteSortOrder(order: FavoriteSortOrder) {
+            if (_uiState.value.favoriteSortOrder == order) return
+            _uiState.update { it.copy(favoriteSortOrder = order) }
+            val folderId = _uiState.value.currentFolderId
+            if (folderId != -1L) {
+                loadFavoriteItems(folderId, forceRefresh = true)
+            }
         }
 
         // endregion
@@ -482,6 +501,7 @@ class PersonalViewModel
                                     mediaId = folder.id,
                                     pageNumber = subscriptionItemsPageNumber,
                                     preferApiType = Prefs.apiType,
+                                    order = _uiState.value.subscriptionSortOrder.apiValue,
                                 )
                             }
                         subscriptionItemsPageNumber++
@@ -515,6 +535,19 @@ class PersonalViewModel
                     currentSubscriptionFolder = null,
                 )
             }
+        }
+
+        /**
+         * 切换订阅夹内容排序（仅订阅的收藏夹生效；合集接口不支持排序）。
+         *
+         * 服务端按 [order] 全量排序后分页，切换时重置分页重新加载当前订阅夹。
+         */
+        fun selectSubscriptionSortOrder(order: FavoriteSortOrder) {
+            if (_uiState.value.subscriptionSortOrder == order) return
+            _uiState.update { it.copy(subscriptionSortOrder = order) }
+            _uiState.value.currentSubscriptionFolder
+                ?.takeIf { it.type == CollectedFavoriteType.Folder }
+                ?.let { loadSubscriptionItems(it, forceRefresh = true) }
         }
 
         /**

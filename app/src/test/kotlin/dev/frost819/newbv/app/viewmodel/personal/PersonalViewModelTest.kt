@@ -3,7 +3,10 @@ package dev.frost819.newbv.app.viewmodel.personal
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.entity.personal.FavoriteSortOrder
 import dev.frost819.newbv.app.testutil.InMemoryPreferencesDataStore
+import dev.frost819.newbv.biliapi.entity.CollectedFavoriteFolder
+import dev.frost819.newbv.biliapi.entity.CollectedFavoriteType
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderData
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
 import dev.frost819.newbv.biliapi.entity.FavoriteItem
@@ -348,7 +351,7 @@ class PersonalViewModelTest {
             val folders = listOf(fakeFolder(1), fakeFolder(2))
             val items = listOf(fakeFavoriteItem(10), fakeFavoriteItem(11))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(items, hasMore = false)
 
             val vm = createViewModel()
@@ -365,7 +368,7 @@ class PersonalViewModelTest {
             val folders = listOf(fakeFolder(1), fakeFolder(2))
             val items1 = listOf(fakeFavoriteItem(10))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(items1, hasMore = false)
 
             val vm = createViewModel()
@@ -375,7 +378,7 @@ class PersonalViewModelTest {
             assertThat(vm.uiState.value.favoriteItems).hasSize(1)
 
             val items2 = listOf(fakeFavoriteItem(20), fakeFavoriteItem(21))
-            coEvery { favoriteRepo.getFavoriteFolderData(2, any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(2, any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(items2, hasMore = false)
 
             vm.loadFavoriteItems(2, forceRefresh = true)
@@ -400,6 +403,120 @@ class PersonalViewModelTest {
 
             assertThat(vm.uiState.value.favoriteFolders).isEmpty()
             assertThat(vm.uiState.value.favoriteError).isTrue()
+        }
+
+    @Test
+    fun `selectFavoriteSortOrder reloads folder with server order`() =
+        runTest(testDispatcher) {
+            val folders = listOf(fakeFolder(1))
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.selectFavoriteSortOrder(FavoriteSortOrder.MostPlay)
+            advanceUntilIdle()
+
+            // 排序参数透传给服务端（数据驱动排序，非本地排序）
+            coVerify {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 1,
+                    any(),
+                    any(),
+                    any(),
+                    order = FavoriteSortOrder.MostPlay.apiValue,
+                )
+            }
+            assertThat(vm.uiState.value.favoriteSortOrder).isEqualTo(FavoriteSortOrder.MostPlay)
+            assertThat(vm.uiState.value.favoriteItems).hasSize(1)
+        }
+
+    @Test
+    fun `selectFavoriteSortOrder ignores same order`() =
+        runTest(testDispatcher) {
+            val folders = listOf(fakeFolder(1))
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            val itemsBefore = vm.uiState.value.favoriteItems
+            vm.selectFavoriteSortOrder(FavoriteSortOrder.RecentFav)
+            advanceUntilIdle()
+
+            // 相同排序不触发重载（切换 Tab 等重组重入场景）
+            coVerify(exactly = 1) {
+                favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any())
+            }
+            assertThat(vm.uiState.value.favoriteItems).isEqualTo(itemsBefore)
+        }
+
+    @Test
+    fun `selectSubscriptionSortOrder reloads folder type with server order`() =
+        runTest(testDispatcher) {
+            val folder =
+                CollectedFavoriteFolder(
+                    id = 7,
+                    title = "订阅夹",
+                    cover = "https://example.com/c.jpg",
+                    intro = "",
+                    upper = Upper(mid = 1, name = "UP", face = ""),
+                    mediaCount = 1,
+                    type = CollectedFavoriteType.Folder,
+                )
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false)
+
+            val vm = createViewModel()
+            vm.loadSubscriptionItems(folder, forceRefresh = true)
+            advanceUntilIdle()
+
+            vm.selectSubscriptionSortOrder(FavoriteSortOrder.MostPlay)
+            advanceUntilIdle()
+
+            coVerify {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 7,
+                    any(),
+                    any(),
+                    any(),
+                    order = FavoriteSortOrder.MostPlay.apiValue,
+                )
+            }
+            assertThat(vm.uiState.value.subscriptionSortOrder).isEqualTo(FavoriteSortOrder.MostPlay)
+        }
+
+    @Test
+    fun `selectSubscriptionSortOrder skips season type`() =
+        runTest(testDispatcher) {
+            val season =
+                CollectedFavoriteFolder(
+                    id = 8,
+                    title = "订阅合集",
+                    cover = "https://example.com/s.jpg",
+                    intro = "",
+                    upper = Upper(mid = 1, name = "UP", face = ""),
+                    mediaCount = 1,
+                    type = CollectedFavoriteType.Season,
+                )
+            coEvery { favoriteRepo.getCollectedSeasonData(any(), any()) } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false)
+
+            val vm = createViewModel()
+            vm.loadSubscriptionItems(season, forceRefresh = true)
+            advanceUntilIdle()
+
+            vm.selectSubscriptionSortOrder(FavoriteSortOrder.MostPlay)
+            advanceUntilIdle()
+
+            // 合集内容接口不支持排序：状态更新但不重载
+            assertThat(vm.uiState.value.subscriptionSortOrder).isEqualTo(FavoriteSortOrder.MostPlay)
+            coVerify(exactly = 1) { favoriteRepo.getCollectedSeasonData(any(), any()) }
+            coVerify(exactly = 0) { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) }
         }
 
     // endregion
@@ -554,7 +671,7 @@ class PersonalViewModelTest {
         runTest(testDispatcher) {
             val folders = listOf(fakeFolder(1))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = true)
 
             val vm = createViewModel()
@@ -575,7 +692,7 @@ class PersonalViewModelTest {
             val videoItem = fakeFavoriteItem(10)
             val nonVideoItem = fakeFavoriteItem(11).copy(type = FavoriteItemType.Audio)
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 FavoriteFolderData(info = fakeFolder(1), medias = listOf(videoItem, nonVideoItem), hasMore = false)
 
             val vm = createViewModel()
@@ -593,7 +710,7 @@ class PersonalViewModelTest {
         runTest(testDispatcher) {
             val folders = listOf(fakeFolder(1))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } throws RuntimeException("error")
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } throws RuntimeException("error")
 
             val vm = createViewModel()
             advanceUntilIdle()
@@ -607,7 +724,7 @@ class PersonalViewModelTest {
         runTest(testDispatcher) {
             val folders1 = listOf(fakeFolder(1))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders1
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false)
 
             val vm = createViewModel()
@@ -617,7 +734,7 @@ class PersonalViewModelTest {
 
             val folders2 = listOf(fakeFolder(2, "新收藏夹"))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders2
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(listOf(fakeFavoriteItem(20)), hasMore = false)
 
             vm.refreshFavorite()
@@ -706,7 +823,7 @@ class PersonalViewModelTest {
         runTest(testDispatcher) {
             val folders1 = listOf(fakeFolder(1))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders1
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false)
 
             val vm = createViewModel()
@@ -714,7 +831,7 @@ class PersonalViewModelTest {
 
             val folders2 = listOf(fakeFolder(2))
             coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders2
-            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any()) } returns
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
                 fakeFavoriteFolderData(listOf(fakeFavoriteItem(20)), hasMore = false)
 
             vm.refresh(dev.frost819.newbv.data.datastore.PersonalTopNavItem.Favorite)
