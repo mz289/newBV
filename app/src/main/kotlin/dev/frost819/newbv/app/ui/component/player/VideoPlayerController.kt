@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import dev.frost819.newbv.app.entity.player.ChapterMark
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutAction
@@ -534,52 +535,33 @@ fun VideoPlayerController(
             // 视频画面 + 弹幕层
             content()
 
-            // 调试信息
+            // 调试信息（10Hz 更新收敛到叶子，避免整个控制器随进度重排）
             if (Prefs.showPlayerDebugInfo) {
-                Box(
+                PlayerDebugInfo(
                     modifier =
                         Modifier
                             .align(androidx.compose.ui.Alignment.TopStart)
                             .padding(8.dp)
                             .clip(MaterialTheme.shapes.medium)
                             .background(Color.Black.copy(alpha = 0.5f)),
-                ) {
-                    Text(
-                        modifier = Modifier.padding(8.dp),
-                        text = seekerState.value.debugInfo,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+                    seekerState = seekerState,
+                )
             }
 
             // 常显进度条
             if (showPersistentSeek && !showInfoSeekController) {
-                VideoProgressSeek(
+                ScopedPersistentSeek(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
-                    duration = seekerState.value.totalDuration,
-                    position = seekerState.value.currentTime,
-                    bufferedPercentage = seekerState.value.bufferedPercentage,
-                    isPersistentSeek = true,
-                    segmentMarks = uiState.sponsorBlockMarks,
-                    chapterMarks = uiState.chapterMarks,
+                    seekerState = seekerState,
+                    uiState = uiState,
                 )
             }
 
             // 字幕
             if (overlayState.subtitleId != -1L) {
-                BottomSubtitle(
-                    subtitleData = overlayState.subtitleData,
-                    currentTime = seekerState.value.currentTime,
-                    fontSize =
-                        androidx.compose.ui.unit.TextUnit(
-                            overlayState.subtitleState.fontSize.toFloat(),
-                            androidx.compose.ui.unit.TextUnitType.Sp,
-                        ),
-                    opacity = overlayState.subtitleState.opacity,
-                    padding =
-                        androidx.compose.ui.unit
-                            .Dp(overlayState.subtitleState.bottomPadding.toFloat()),
+                ScopedBottomSubtitle(
+                    overlayState = overlayState,
+                    seekerState = seekerState,
                 )
             }
 
@@ -627,19 +609,15 @@ fun VideoPlayerController(
                 },
             )
 
-            // 信息栏 + 进度条 + 按钮
-            ControllerVideoInfo(
+            // 信息栏 + 进度条 + 按钮（seekerState 读取收敛到叶子：隐藏时零进度重排）
+            ScopedControllerVideoInfo(
                 modifier = Modifier.focusable(),
                 show = showInfoSeekController,
                 isSeeking = isSeeking,
                 goTime = goTime,
-                seekerState = seekerState.value,
+                seekerState = seekerState,
                 seekFocusKick = seekFocusKick,
-                sponsorBlockMarks = uiState.sponsorBlockMarks,
-                chapterMarks = uiState.chapterMarks,
-                title = uiState.title,
-                onlineWatching = uiState.onlineWatching,
-                videoShot = uiState.videoShot,
+                uiState = uiState,
                 videoShotCache = videoShotCache,
                 isPgc = isPgc,
                 danmakuEnabled = overlayState.danmakuState.enabled,
@@ -680,10 +658,10 @@ fun VideoPlayerController(
             )
 
             // 章节列表
-            ChapterListController(
+            ScopedChapterListController(
                 show = showChapterListController,
-                chapterMarks = uiState.chapterMarks,
-                currentTimeMs = seekerState.value.currentTime,
+                uiState = uiState,
+                seekerState = seekerState,
                 onSeekToChapter = { chapter ->
                     onGoTime(chapter.startMs)
                     if (uiState.playerState != PlayerState.Playing) onPlay()
@@ -723,4 +701,152 @@ fun VideoPlayerController(
             )
         }
     }
+}
+
+/**
+ * 播放进度（10Hz）相关的重组隔离叶子。
+ *
+ * [VideoPlayerController] 壳本身不读 [seekerState] 的值（只有事件 lambda 内的
+ * 非组合期读取），进度时间轴的重组被限制在下面这些最小叶子内——否则整个
+ * 控制器（含弹幕层所在的内容槽、提示浮层、各面板）每 100ms 全量 diff 一次。
+ */
+
+/** 调试信息角标。 */
+@Composable
+private fun PlayerDebugInfo(
+    modifier: Modifier,
+    seekerState: State<SeekerState>,
+) {
+    Box(modifier) {
+        Text(
+            modifier = Modifier.padding(8.dp),
+            text = seekerState.value.debugInfo,
+            color = Color.White,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** 无控制栏时的底部常显进度条。 */
+@Composable
+private fun ScopedPersistentSeek(
+    modifier: Modifier,
+    seekerState: State<SeekerState>,
+    uiState: PlayerUiState,
+) {
+    val state = seekerState.value
+    VideoProgressSeek(
+        modifier = modifier,
+        duration = state.totalDuration,
+        position = state.currentTime,
+        bufferedPercentage = state.bufferedPercentage,
+        isPersistentSeek = true,
+        segmentMarks = uiState.sponsorBlockMarks,
+        chapterMarks = uiState.chapterMarks,
+    )
+}
+
+/** 底部字幕（currentTime 驱动逐句切换）。 */
+@Composable
+private fun ScopedBottomSubtitle(
+    overlayState: PlayerOverlayState,
+    seekerState: State<SeekerState>,
+) {
+    BottomSubtitle(
+        subtitleData = overlayState.subtitleData,
+        currentTime = seekerState.value.currentTime,
+        fontSize =
+            androidx.compose.ui.unit.TextUnit(
+                overlayState.subtitleState.fontSize.toFloat(),
+                androidx.compose.ui.unit.TextUnitType.Sp,
+            ),
+        opacity = overlayState.subtitleState.opacity,
+        padding =
+            androidx.compose.ui.unit
+                .Dp(overlayState.subtitleState.bottomPadding.toFloat()),
+    )
+}
+
+/** 信息栏 + 进度条 + 按钮（seekerState 读取在叶子内，隐藏时不再触发进度重排）。 */
+@Composable
+private fun ScopedControllerVideoInfo(
+    modifier: Modifier = Modifier,
+    show: Boolean,
+    isSeeking: Boolean,
+    goTime: Long,
+    seekerState: State<SeekerState>,
+    seekFocusKick: Int = 0,
+    uiState: PlayerUiState,
+    videoShotCache: VideoShotImageCache,
+    isPgc: Boolean,
+    danmakuEnabled: Boolean,
+    isLooping: Boolean,
+    isPlaying: Boolean,
+    onDirectionLeft: () -> Unit,
+    onDirectionRight: () -> Unit,
+    onSeekGoTime: () -> Unit,
+    onSeekDragStart: () -> Unit,
+    onSeekToPosition: (Long) -> Unit,
+    onSeekDragEnd: (Long?) -> Unit,
+    onPlayPause: () -> Unit,
+    onDanmakuSwitchChange: () -> Unit,
+    onShowSettings: () -> Unit,
+    onShowRelatedVideos: () -> Unit,
+    onShowChapters: () -> Unit = {},
+    onGoToVideoInfo: () -> Unit,
+    onToggleLoop: () -> Unit,
+    onGoToUpPage: () -> Unit,
+    onShowInteraction: () -> Unit,
+    onShowComments: () -> Unit,
+) {
+    ControllerVideoInfo(
+        modifier = modifier,
+        show = show,
+        isSeeking = isSeeking,
+        goTime = goTime,
+        seekerState = seekerState.value,
+        seekFocusKick = seekFocusKick,
+        sponsorBlockMarks = uiState.sponsorBlockMarks,
+        chapterMarks = uiState.chapterMarks,
+        title = uiState.title,
+        onlineWatching = uiState.onlineWatching,
+        videoShot = uiState.videoShot,
+        videoShotCache = videoShotCache,
+        isPgc = isPgc,
+        danmakuEnabled = danmakuEnabled,
+        isLooping = isLooping,
+        isPlaying = isPlaying,
+        onDirectionLeft = onDirectionLeft,
+        onDirectionRight = onDirectionRight,
+        onSeekGoTime = onSeekGoTime,
+        onSeekDragStart = onSeekDragStart,
+        onSeekToPosition = onSeekToPosition,
+        onSeekDragEnd = onSeekDragEnd,
+        onPlayPause = onPlayPause,
+        onDanmakuSwitchChange = onDanmakuSwitchChange,
+        onShowSettings = onShowSettings,
+        onShowRelatedVideos = onShowRelatedVideos,
+        onShowChapters = onShowChapters,
+        onGoToVideoInfo = onGoToVideoInfo,
+        onToggleLoop = onToggleLoop,
+        onGoToUpPage = onGoToUpPage,
+        onShowInteraction = onShowInteraction,
+        onShowComments = onShowComments,
+    )
+}
+
+/** 章节列表面板（当前章节高亮依赖 currentTime）。 */
+@Composable
+private fun ScopedChapterListController(
+    show: Boolean,
+    uiState: PlayerUiState,
+    seekerState: State<SeekerState>,
+    onSeekToChapter: (ChapterMark) -> Unit,
+) {
+    ChapterListController(
+        show = show,
+        chapterMarks = uiState.chapterMarks,
+        currentTimeMs = seekerState.value.currentTime,
+        onSeekToChapter = onSeekToChapter,
+    )
 }
