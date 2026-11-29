@@ -3,6 +3,8 @@ package dev.frost819.newbv.app
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -106,8 +108,12 @@ class BVApplication : Application() {
         }
 
         // 统一远程控制台常驻（参考 FongMi/TV：应用启动即启动，随进程存活），
-        // 三个功能标签常驻注册，手机控制台页动态出现对应标签
-        RemoteConsoleServer.start(this)
+        // 三个功能标签常驻注册，手机控制台页动态出现对应标签。
+        // start() 内部 runBlocking 等待端口绑定（最多 24 个端口逐个尝试），移到
+        // IO 线程执行，不再阻塞主线程冷启动；注册是内存操作，先于绑定完成安全。
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            RemoteConsoleServer.start(this@BVApplication)
+        }
         RemoteConsoleServer.register(DanmakuBlockRemoteFeature.create(this))
         RemoteConsoleServer.register(
             CookieLoginRemoteFeature.create { input ->
@@ -163,6 +169,14 @@ class BVApplication : Application() {
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCache(imageDiskCache)
+                // 图片内存缓存收敛到堆的 15%（Coil 默认 25%）：TV 堆小，给弹幕位图、
+                // 播放缓冲与 Compose 留预算；滚动回滚的卡片走磁盘缓存重建
+                .memoryCache(
+                    coil3.memory.MemoryCache
+                        .Builder()
+                        .maxSizePercent(this, 0.15)
+                        .build(),
+                )
                 .components {
                     add(OkHttpNetworkFetcherFactory(OkHttpClient()))
                 }.build()
@@ -178,7 +192,8 @@ class BVApplication : Application() {
             CacheManager(this@BVApplication).checkCache()
         }
 
-        // 投屏接收：随应用启动，并在每次界面回到前台时补启（进程后台被杀后由界面拉起）
+        // 投屏接收：随应用启动（延迟 3s，避免与冷启动首帧渲染抢 CPU/IO），
+        // 并在每次界面回到前台时补启（进程后台被杀后由界面拉起）
         registerActivityLifecycleCallbacks(
             object : Application.ActivityLifecycleCallbacks {
                 override fun onActivityResumed(activity: Activity) {
@@ -198,6 +213,13 @@ class BVApplication : Application() {
                 override fun onActivityDestroyed(activity: Activity) = Unit
             },
         )
-        CastReceiverService.start(this)
+        Handler(Looper.getMainLooper()).postDelayed({
+            CastReceiverService.start(this)
+        }, CAST_START_DELAY_MS)
+    }
+
+    private companion object {
+        /** 投屏接收服务延迟启动：越过冷启动首帧窗口。 */
+        const val CAST_START_DELAY_MS = 3_000L
     }
 }

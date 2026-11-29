@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * 投屏接收端前台存活的后台服务：持有组播锁，运行 SSDP 与 HTTP/SOAP 服务。
@@ -58,9 +59,12 @@ class CastReceiverService : Service() {
             scope = scope,
         )
         runCatching {
-            httpServer?.start()
-            ssdpServer?.start()
-            requestLogger.log("Cast receiver active addresses=${CastNetworkUtil.localIpv4Addresses()}")
+            // socket bind / 网卡枚举不在主线程做（Service.onCreate 在主线程）
+            scope.launch {
+                httpServer?.start()
+                ssdpServer?.start()
+                requestLogger.log("Cast receiver active addresses=${CastNetworkUtil.localIpv4Addresses()}")
+            }
         }.onFailure {
             logger.warn(it) { "Start cast receiver failed" }
             stopSelf()
