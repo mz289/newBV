@@ -88,6 +88,20 @@ class DanmakuPlayer(
     @Volatile
     private var started = false
 
+    /**
+     * 帧循环是否需要继续运转。
+     *
+     * 暂停（时钟停走）时置 false：Choreographer 回调不再重排自身，act 不再逐帧
+     * 遍历全部实体，主线程也不再每帧收到 postInvalidateOnAnimation 整层重绘。
+     * 画面停留在最后一帧（View 不重绘即保持像素），seekTo/updateConfig 触发
+     * 一次性 invalidate 以反映新状态。
+     */
+    @Volatile
+    private var frameLoopActive = false
+
+    /** Choreographer 是否已预约下一帧回调（仅在 ActionThread 上读写）。 */
+    private var frameCallbackScheduled = false
+
     private val dataSystem: DataSystem?
         get() = engine.getSystem(DataSystem::class.java)
 
@@ -117,7 +131,20 @@ class DanmakuPlayer(
      * 运行在[actionHandler] [actionThread] 线程中
      */
     private fun postFrameCallback() {
+        if (!frameLoopActive || isReleased || frameCallbackScheduled) return
+        frameCallbackScheduled = true
         Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    /**
+     * 帧循环停走（暂停态）后需要反映一次状态变化时，唤醒恰好一帧 act：
+     * 下一帧跑 act（Layout/Render 的 paused+forceUpdate 路径会重建渲染列表
+     * 并触发重绘），完成后由 [updateFrame] 末尾的暂停检查再次停走。
+     */
+    private fun resumeLoopOnce() {
+        if (!started || isReleased || frameLoopActive) return
+        frameLoopActive = true
+        actionHandler.post { postFrameCallback() }
     }
 
     private fun updateFrame() {
@@ -126,6 +153,7 @@ class DanmakuPlayer(
         }
 
         // Prepare next frameCallback.
+        frameCallbackScheduled = false
         postFrameCallback()
         // update entities before system update
         engine.preAct()
@@ -142,6 +170,12 @@ class DanmakuPlayer(
         danmakuView?.get()?.postInvalidateOnAnimation()
         endTrace()
         endTrace()
+        if (engine.isPaused) {
+            // 暂停态（含 resumeLoopOnce 唤醒的单帧）：act 已把本次状态变化
+            // 应用并安排重绘，取消顶部预排的下一帧回调，循环再次停走。
+            frameCallbackScheduled = false
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
+        }
     }
 
     internal fun draw(canvas: Canvas) {
@@ -190,14 +224,26 @@ class DanmakuPlayer(
             updateConfig(it)
         }
         engine.start()
-        if (!started) {
-            started = true
+        started = true
+        if (!frameLoopActive) {
+            frameLoopActive = true
             actionHandler.post { postFrameCallback() }
         }
     }
 
+    /**
+     * 暂停弹幕。
+     *
+     * 除停走时钟外，同时停掉帧循环：暂停期间画面静止，逐帧的 act 遍历与
+     * 整层重绘全是空转（实测暂停态占用的 CPU 与播放态同量级）。seekTo /
+     * updateConfig 等改变展示状态的操作各自触发一次性重绘。
+     */
     fun pause() {
         engine.pause()
+        if (frameLoopActive) {
+            frameLoopActive = false
+            actionHandler.removeMessages(MSG_FRAME_UPDATE)
+        }
     }
 
     fun stop() {
@@ -214,6 +260,7 @@ class DanmakuPlayer(
         }
         danmakuView = null
         isReleased = true
+        frameLoopActive = false
         actionHandler.removeCallbacksAndMessages(null)
 //    Choreographer.getInstance().removeFrameCallback(frameCallback)
         started = false
@@ -228,6 +275,9 @@ class DanmakuPlayer(
         Log.d(DanmakuEngine.TAG, "[Player] SeekTo($positionMs)")
         getConfig()?.updateFirstShown()
         engine.seekTo(max(positionMs, 0L))
+        // 帧循环停走（暂停态）时也必须反映 seek 后的新位置：唤醒一帧 act
+        // （renderResult 代次随 engine.seekTo 已更新，直接重绘会因代次不匹配画空）
+        resumeLoopOnce()
     }
 
     fun getCurrentTimeMs(): Long = engine.getCurrentTimeMs()
@@ -291,6 +341,8 @@ class DanmakuPlayer(
         if (currentDisplayerWidth > 0) {
             updateViewportState(currentDisplayerWidth, currentDisplayerHeight, currentDisplayerSizeFactor, true)
         }
+        // 帧循环停走（暂停态）时配置变化（缩放/速度/区域等）也要立刻可见：唤醒一帧 act
+        resumeLoopOnce()
     }
 
     fun getConfig(): DanmakuConfig? = engine.getConfig()
