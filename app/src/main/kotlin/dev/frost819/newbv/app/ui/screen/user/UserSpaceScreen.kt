@@ -48,6 +48,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.SortChipRow
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.UpActionButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
@@ -406,9 +407,8 @@ private fun UserSpaceSectionRow(
 /**
  * 投稿排序行：最新发布 / 最多播放 / 最多收藏（仅投稿栏目显示）。
  *
- * 行首"排序"维度标签与番剧索引筛选行同款，标明这一行从属于上方选中的「投稿」。
+ * 复用共用排序筛选行；行首「排序」维度标签标明这一行从属于上方选中的「投稿」。
  */
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun UserSpaceSortRow(
     selectedOrder: SpaceVideoOrder,
@@ -423,54 +423,13 @@ private fun UserSpaceSortRow(
                 SpaceVideoOrder.Stow to "最多收藏",
             )
         }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            modifier = Modifier.width(56.dp),
-            text = "排序",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        LazyRow(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .focusRestorer(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            items(orders.size, key = { index -> orders[index].first }) { index ->
-                val (order, label) = orders[index]
-                FilterChip(
-                    selected = order == selectedOrder,
-                    onClick = { onSelectOrder(order) },
-                    modifier =
-                        Modifier
-                            .touchClickable(onClick = { onSelectOrder(order) })
-                            .focusSaverItem(focusSaver, "user_space_sort_${order.value}"),
-                    shape = FilterChipDefaults.shape(shape = ControlFocusDefaults.shape),
-                    scale = FilterChipDefaults.scale(focusedScale = 1f),
-                    colors = ControlFocusDefaults.filterColors(),
-                    border = ControlFocusDefaults.filterBorder(),
-                ) {
-                    Text(
-                        text = label,
-                        color =
-                            if (order == selectedOrder) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                    )
-                }
-            }
-        }
-    }
+    SortChipRow(
+        options = orders,
+        selected = selectedOrder,
+        onSelect = onSelectOrder,
+        focusSaver = focusSaver,
+        keyPrefix = "user_space_sort",
+    )
 }
 
 @Composable
@@ -509,6 +468,23 @@ private fun UserSpaceHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // UP 主公开数据行：粉丝 / 获赞 / 投稿（查询失败时不显示）
+            state.stats?.let { stats ->
+                Text(
+                    text =
+                        buildString {
+                            append("粉丝 ")
+                            append(stats.follower.toWanString())
+                            append(" · 获赞 ")
+                            append(stats.likeNum.toWanString())
+                            append(" · 投稿 ")
+                            append(stats.archiveCount)
+                        },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(16.dp))
