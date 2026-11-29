@@ -18,10 +18,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
+import dev.frost819.newbv.app.entity.personal.FavoriteSortOrder
 import dev.frost819.newbv.app.ui.component.EmptyTip
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.InfiniteScrollEffect
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.SortChipRow
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videoCardGridCells
@@ -138,6 +140,16 @@ fun FavoriteScreen(
                     }
                 }
             }
+
+            // 服务端数据驱动排序：B 站按全量收藏内容排序后分页，切换即重载当前收藏夹
+            SortChipRow(
+                options =
+                    FavoriteSortOrder.entries.map { it to it.label },
+                selected = state.favoriteSortOrder,
+                onSelect = { viewModel.selectFavoriteSortOrder(it) },
+                focusSaver = focusSaver,
+                keyPrefix = "favorite_sort",
+            )
         }
 
         TvLazyVerticalGrid(

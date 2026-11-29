@@ -60,6 +60,7 @@ class FavoriteRepository(
         pageSize: Int = 20,
         pageNumber: Int = 1,
         preferApiType: ApiType,
+        order: String? = null,
     ): FavoriteFolderData {
         val favoriteFolderListData =
             BiliHttpApi
@@ -67,6 +68,7 @@ class FavoriteRepository(
                     mediaId = mediaId,
                     pageSize = pageSize,
                     pageNumber = pageNumber,
+                    order = order,
                     accessKey = authRepository.accessToken.takeIf { preferApiType == ApiType.App },
                 ).getResponseData()
         return FavoriteFolderData.fromHttpFavoriteFolderInfoListData(favoriteFolderListData)
