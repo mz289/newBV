@@ -34,6 +34,7 @@ import com.badlogic.gdx.utils.Pool
 import com.kuaishou.akdanmaku.DanmakuConfig
 import com.kuaishou.akdanmaku.cache.DrawingCache
 import com.kuaishou.akdanmaku.data.DanmakuItem
+import com.kuaishou.akdanmaku.data.DanmakuItemData
 import com.kuaishou.akdanmaku.data.ItemState
 import com.kuaishou.akdanmaku.ecs.DanmakuContext
 import com.kuaishou.akdanmaku.ecs.DanmakuEngine
@@ -259,6 +260,17 @@ internal class RenderSystem(
                 if (renderObj.holding) {
                     holdingObj = renderObj
                     return@forEach
+                }
+                // 滚动弹幕按 draw 时刻时间轴重推导 x：act 与偶发脱班（过载/掉帧）
+                // 不再把位置快照的滞后显形为跳格，每个可见条只多一次乘减。
+                // 布局占位（进出场窗口/碰撞）仍归 act 的 layouter。
+                if (renderObj.translationOnly &&
+                    renderObj.item.data.mode == DanmakuItemData.DANMAKU_MODE_ROLLING
+                ) {
+                    val deltaTime = (timer.currentTimeMs - renderObj.item.data.position).toFloat()
+                    renderObj.position.x =
+                        displayer.width -
+                            (deltaTime / config.rollingDurationMs) * (displayer.width + renderObj.width)
                 }
                 val alpha = (config.alpha * renderObj.alpha * 255).toInt().coerceIn(0, 255)
                 if (paintAlpha != alpha) {
