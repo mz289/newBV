@@ -179,13 +179,19 @@ data class DanmakuConfig(
             Log.d(DanmakuEngine.TAG, "Generation[$type] update to $generation")
         }
 
-        // 动态大小缓存池
+        // 动态大小缓存池。
+        // 弹幕位图是纯文字光栅化，重建成本低（单条 ~几十 KB、一屏活跃集 ~几 MB），
+        // 原版「堆/6、下限 50MB」是手机直播场景的配置——TV 低内存设备（heap 192MB）
+        // 上与 ExoPlayer 缓冲（同为堆/6）相加即占堆 2/3，挤压图片/Compose 预算。
+        // 收敛为堆/12、夹在 8~24MB：超限时 DrawingCachePool 按 LRU 淘汰重建，无感。
         var CACHE_POOL_MAX_MEMORY_SIZE =
             try {
                 val maxMemory = Runtime.getRuntime().maxMemory()
-                (maxMemory / 6).toInt().coerceAtLeast(1024 * 1024 * 50)
+                (maxMemory / 12)
+                    .toInt()
+                    .coerceIn(1024 * 1024 * 8, 1024 * 1024 * 24)
             } catch (e: Exception) {
-                1024 * 1024 * 50
+                1024 * 1024 * 8
             }
 
         const val DEFAULT_DURATION = 3800L

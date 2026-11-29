@@ -39,27 +39,28 @@ class PlayerLoadControlTest {
     }
 
     @Test
-    fun `policy reserves one sixth of heap for buffering`() {
+    fun `policy reserves one twelfth of heap for buffering`() {
         // When: 192MB 堆（日志中 TCL MT9655 实测上限）
         val policy = PlayerLoadControl.policyFor(HEAP_LIMIT_192_MB)
 
-        // Then: 32MiB 预算，其余空间留给图片 / 弹幕 / Compose
-        assertThat(policy.targetBufferBytes).isEqualTo(32 * MIB)
+        // Then: 16MiB 预算，与弹幕位图缓存池（同为堆/12）合计约堆 1/6，
+        // 其余空间留给图片 / Compose / GC
+        assertThat(policy.targetBufferBytes).isEqualTo(16 * MIB)
     }
 
     @Test
     fun `policy widens max buffer as heap grows`() {
         // Then: 堆越大允许的时间上限越长
-        assertThat(PlayerLoadControl.policyFor(HEAP_LIMIT_192_MB).maxBufferMs).isEqualTo(20_000)
-        assertThat(PlayerLoadControl.policyFor(256L * MIB).maxBufferMs).isEqualTo(30_000)
-        assertThat(PlayerLoadControl.policyFor(512L * MIB).maxBufferMs).isEqualTo(40_000)
+        assertThat(PlayerLoadControl.policyFor(HEAP_LIMIT_192_MB).maxBufferMs).isEqualTo(15_000)
+        assertThat(PlayerLoadControl.policyFor(256L * MIB).maxBufferMs).isEqualTo(20_000)
+        assertThat(PlayerLoadControl.policyFor(512L * MIB).maxBufferMs).isEqualTo(30_000)
     }
 
     @Test
     fun `policy clamps target buffer bytes between floor and cap`() {
-        // Then: 极小堆取 16MiB 下限，极大堆取 96MiB 上限
-        assertThat(PlayerLoadControl.policyFor(48L * MIB).targetBufferBytes).isEqualTo(16 * MIB)
-        assertThat(PlayerLoadControl.policyFor(4L * 1024 * MIB).targetBufferBytes).isEqualTo(96 * MIB)
+        // Then: 极小堆取 8MiB 下限，极大堆取 48MiB 上限
+        assertThat(PlayerLoadControl.policyFor(48L * MIB).targetBufferBytes).isEqualTo(8 * MIB)
+        assertThat(PlayerLoadControl.policyFor(4L * 1024 * MIB).targetBufferBytes).isEqualTo(48 * MIB)
     }
 
     @Test

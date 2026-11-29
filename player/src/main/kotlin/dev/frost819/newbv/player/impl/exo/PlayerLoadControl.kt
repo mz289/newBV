@@ -7,12 +7,13 @@ import androidx.media3.exoplayer.DefaultLoadControl
  * 播放器缓冲策略。
  *
  * ExoPlayer 默认把最多 50 秒的媒体样本常驻 Java 堆（`SampleQueue` 内的 ByteBuffer），
- * 字节阈值按轨道估算约 137MiB（视频 125MiB + 音频 12.5MiB）。堆上限只有 192MB 的电视
- * 几乎等于不设限：GC 持续抖动、掉帧，还挤占解码所需的缓冲。
+ * 字节阈值按轨道估算约 137MiB。堆上限只有 192MB 的电视几乎等于不设限：
+ * GC 持续抖动、掉帧，还挤占解码所需的缓冲。
  *
  * 策略只有两个变量：
- * - **字节预算**随设备堆上限缩放（堆的 1/6，夹在 16~96MiB），是真正的内存闸门；
- * - **时间上限**按堆规模分三档（20s / 30s / 40s），其余时间参数固定不变
+ * - **字节预算**随设备堆上限缩放（堆的 1/12，夹在 8~48MiB），是真正的内存闸门；
+ *   与弹幕位图缓存池（同为堆/12）合计约堆 1/6，余量留给图片/Compose/GC。
+ * - **时间上限**按堆规模分三档（15s / 20s / 30s），其余时间参数固定不变
  *   （起播 1s、卡顿恢复 3s、常驻目标 5s）。
  *
  * 两者取先到者：[DefaultLoadControl.Builder.setPrioritizeTimeOverSizeThresholds] 置 `false`，
@@ -23,18 +24,18 @@ import androidx.media3.exoplayer.DefaultLoadControl
 internal object PlayerLoadControl {
     private const val MIB = 1024 * 1024
 
-    /** 字节预算下限（16MiB）：极小堆设备也不能更低，否则连起播缓冲都不够。 */
-    private const val MIN_TARGET_BUFFER_BYTES = 16L * MIB
+    /** 字节预算下限（8MiB）：极小堆设备也不能更低，否则连起播缓冲都不够。 */
+    private const val MIN_TARGET_BUFFER_BYTES = 8L * MIB
 
-    /** 字节预算上限（96MiB）：电视场景再大也没有收益，避免无谓占用。 */
-    private const val MAX_TARGET_BUFFER_BYTES = 96L * MIB
+    /** 字节预算上限（48MiB）：电视场景再大也没有收益，避免无谓占用。 */
+    private const val MAX_TARGET_BUFFER_BYTES = 48L * MIB
 
     /** 堆上限（MB）→ 缓冲时间上限（毫秒），从大到小匹配，最后一档兜底。 */
     private val MAX_BUFFER_TIERS =
         listOf(
-            512 to 40_000,
-            256 to 30_000,
-            0 to 20_000,
+            512 to 30_000,
+            256 to 20_000,
+            0 to 15_000,
         )
 
     /**
@@ -44,9 +45,9 @@ internal object PlayerLoadControl {
      */
     fun policyFor(heapLimitBytes: Long): PlayerBufferPolicy =
         PlayerBufferPolicy(
-            // 字节预算：堆的 1/6，夹在上下限之间；余下 5/6 留给图片、弹幕、Compose 等
+            // 字节预算：堆的 1/12，夹在上下限之间
             targetBufferBytes =
-                (heapLimitBytes / 6)
+                (heapLimitBytes / 12)
                     .coerceIn(MIN_TARGET_BUFFER_BYTES, MAX_TARGET_BUFFER_BYTES)
                     .toInt(),
             maxBufferMs = MAX_BUFFER_TIERS.first { heapLimitBytes / MIB >= it.first }.second,
