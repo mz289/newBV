@@ -42,8 +42,15 @@ android {
 
     buildTypes {
         release {
-            // 不做 R8 混淆/收缩：混淆曾裁掉反射创建的弹幕组件构造器导致闪退，
-            // 且包内大量反射/序列化路径使收益有限
+            // R8 混淆/收缩：未收缩的 dex（33MB APK）拖慢冷启动类加载并放大内存驻留。
+            // 反射边界（弹幕引擎 ECS / androidsvg）的 keep 规则见 proguard-rules.pro，
+            // 此前「混淆裁掉反射创建的弹幕组件构造器致闪退」已由该文件根治。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.getByName("distribution")
         }
         debug {
