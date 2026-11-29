@@ -15,6 +15,7 @@ import dev.frost819.newbv.biliapi.entity.user.UpCollection
 import dev.frost819.newbv.biliapi.entity.user.UserFavFolder
 import dev.frost819.newbv.biliapi.entity.user.UserFavFolderData
 import dev.frost819.newbv.biliapi.grpc.utils.handleGrpcException
+import dev.frost819.newbv.biliapi.entity.user.UserCardStats
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.http.entity.user.FollowAction
 import dev.frost819.newbv.biliapi.http.entity.user.FollowActionSource
@@ -85,6 +86,24 @@ class UserRepository(
             BiliLogger.error(it) { "checkIsFollowing failed" }
         }.getOrNull()
     }
+
+    /**
+     * 获取用户[mid]的公开数据（粉丝数/获赞数/投稿数）。
+     *
+     * 端点：GET /x/web-interface/card（匿名可访问）。用于 UP 主页头部数据行；
+     * 失败时返回 null，调用方静默降级为不显示数据行。
+     */
+    suspend fun getUserCardStats(mid: Long): UserCardStats? =
+        runCatching {
+            val data = BiliHttpApi.getUserCardInfo(uid = mid).getResponseData()
+            UserCardStats(
+                follower = data.follower,
+                likeNum = data.likeNum,
+                archiveCount = data.archiveCount,
+            )
+        }.onFailure {
+            BiliLogger.error(it) { "getUserCardStats failed" }
+        }.getOrNull()
 
     suspend fun addSeasonFollow(
         seasonId: Int,

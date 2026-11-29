@@ -56,6 +56,8 @@ class UserSpaceViewModelTest {
 
         // 关注状态查询是 init 的独立请求，默认返回未关注，避免 strict mock 抛异常
         coEvery { userRepository.checkIsFollowing(any()) } returns false
+        // UP 主数据查询是 init 的独立请求，默认返回 null（数据行不显示）
+        coEvery { userRepository.getUserCardStats(any()) } returns null
     }
 
     @AfterEach

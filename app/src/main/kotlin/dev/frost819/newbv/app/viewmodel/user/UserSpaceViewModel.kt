@@ -10,6 +10,7 @@ import dev.frost819.newbv.biliapi.entity.user.SpaceVideo
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoOrder
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoPage
 import dev.frost819.newbv.biliapi.entity.user.UpCollection
+import dev.frost819.newbv.biliapi.entity.user.UserCardStats
 import dev.frost819.newbv.biliapi.entity.user.UserFavFolder
 import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.core.log.Loggers
@@ -64,6 +65,11 @@ data class UserSpaceUiState(
     val hasMore: Boolean = true,
     val isFollowing: Boolean = false,
     val followLoading: Boolean = false,
+    /**
+     * UP 主公开数据（粉丝/获赞/投稿数），null = 未加载或查询失败（不显示数据行）。
+     * 与 [mid] 绑定：切换到其他用户时置空重新拉取。
+     */
+    val stats: UserCardStats? = null,
 )
 
 /**
@@ -130,16 +136,34 @@ class UserSpaceViewModel
                         videos = if (sameMid) it.videos else emptyList(),
                         collections = if (sameMid) it.collections else emptyList(),
                         favFolders = if (sameMid) it.favFolders else emptyList(),
+                        stats = if (sameMid) it.stats else null,
                         loading = false,
                         hasMore = true,
                         error = false,
                     )
                 }
                 loadContent(mid)
+                if (!sameMid) {
+                    viewModelScope.launch { refreshStats(mid) }
+                }
             }
 
             // 列表可复用，但关注状态每次进入都要刷新：用户可能刚从详情页关注/取关后返回本页
             viewModelScope.launch { refreshFollowStatus(mid) }
+        }
+
+        /**
+         * 拉取 UP 主公开数据（粉丝/获赞/投稿数），失败静默（数据行不显示）。
+         *
+         * 匿名接口，失败不影响页面主内容；同一用户已有缓存时不重复拉取。
+         */
+        private suspend fun refreshStats(mid: Long) {
+            if (mid == 0L) return
+            val stats = userRepository.getUserCardStats(mid) ?: return
+            // mid 校验：慢查询返回时用户可能已切换到其他 UP 主页
+            if (_uiState.value.mid == mid) {
+                _uiState.update { it.copy(stats = stats) }
+            }
         }
 
         /**
