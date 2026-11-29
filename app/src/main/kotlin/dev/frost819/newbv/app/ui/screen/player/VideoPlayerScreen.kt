@@ -174,9 +174,9 @@ fun VideoPlayerScreen(
             .collect { danmakuViewModel.onVideoPositionChanged(it) }
     }
 
-    // 弹幕运行同步：视频播放中且未缓冲时弹幕运行，其余情况（暂停/出错/结束/缓冲）暂停
-    LaunchedEffect(uiState.playerState, uiState.isBuffering) {
-        if (uiState.playerState == PlayerState.Playing && !uiState.isBuffering) {
+    // 弹幕运行同步：视频播放中且未缓冲且弹幕开启时弹幕运行，其余情况（暂停/出错/结束/缓冲/关闭）暂停
+    LaunchedEffect(uiState.playerState, uiState.isBuffering, danmakuState.enabled) {
+        if (danmakuState.enabled && uiState.playerState == PlayerState.Playing && !uiState.isBuffering) {
             danmakuViewModel.play()
         } else {
             danmakuViewModel.pause()
@@ -372,13 +372,14 @@ fun VideoPlayerScreen(
                 )
             }
 
-            // 弹幕层
-            if (danmakuPlayer != null) {
+            // 弹幕层：关闭时整层不挂载（只改 alpha 仍会每帧空跑引擎与整层重绘）；
+            // 重新开启时 AndroidView 重新组合并经 update 回调 bindView
+            if (danmakuPlayer != null && danmakuState.enabled) {
                 DanmakuPlayerCompose(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .alpha(if (danmakuState.enabled) danmakuState.alpha else 0f)
+                            .alpha(danmakuState.alpha)
                             .danmakuMask(
                                 frame = currentDanmakuMaskFrame,
                                 aspectRatio = aspectRatio,
