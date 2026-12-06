@@ -23,6 +23,7 @@ import dev.frost819.newbv.biliapi.http.util.toSmartDate
  * @property cover 封面 URL。
  * @property upName UP 主名称。
  * @property upMid UP 主 MID。
+ * @property cooperation 联合投稿标识文案（如「等联合创作」），空串表示非联合投稿。
  * @property playString 播放数显示字符串（已格式化）。
  * @property danmakuString 弹幕数显示字符串（已格式化）。
  * @property timeString 时长显示字符串（已格式化）。
@@ -39,6 +40,7 @@ data class VideoCardData(
     val cover: String,
     val upName: String,
     val upMid: Long? = null,
+    val cooperation: String = "",
     val playString: String = "",
     val danmakuString: String = "",
     val timeString: String = "",
@@ -79,6 +81,7 @@ data class VideoCardData(
                 timeString = (item.duration * 1000L).formatHourMinSec(),
                 upName = item.author,
                 upMid = item.authorMid,
+                cooperation = item.cooperation,
                 pubTime = item.pubTime,
             )
 

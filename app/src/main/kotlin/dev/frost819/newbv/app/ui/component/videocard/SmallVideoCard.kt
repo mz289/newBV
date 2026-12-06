@@ -31,7 +31,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -351,6 +354,7 @@ fun SmallVideoCard(
             modifier = Modifier.fillMaxWidth(),
             title = data.title,
             upName = data.upName,
+            cooperation = data.cooperation,
             pubTime = data.pubTime,
         )
     }
@@ -500,6 +504,7 @@ private fun CardInfo(
     modifier: Modifier = Modifier,
     title: String,
     upName: String,
+    cooperation: String,
     pubTime: String?,
 ) {
     val titleStyle = MaterialTheme.typography.titleSmall
@@ -532,7 +537,20 @@ private fun CardInfo(
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
-                    text = upName,
+                    text =
+                        buildAnnotatedString {
+                            append(upName)
+                            // 联合投稿标识（「等联合创作」）：弱化色缀在 UP 名后
+                            if (cooperation.isNotBlank()) {
+                                withStyle(
+                                    SpanStyle(
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    ),
+                                ) {
+                                    append(cooperation)
+                                }
+                            }
+                        },
                     style = labelStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -605,6 +623,7 @@ private fun CardInfoPreview() {
             CardInfo(
                 title = "这是一个测试视频标题，可能会很长很长很长很长很长",
                 upName = "测试UP主名称",
+                cooperation = "",
                 pubTime = "7月29日",
             )
         }

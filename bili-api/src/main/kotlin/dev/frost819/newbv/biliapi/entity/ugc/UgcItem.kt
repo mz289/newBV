@@ -19,6 +19,8 @@ data class UgcItem(
     val duration: Int,
     val idx: Int = -1,
     val pubTime: String? = null,
+    /** 联合投稿标识文案（如「等联合创作」），显示在 UP 名后；非联合投稿为空。 */
+    val cooperation: String = "",
 ) {
     companion object {
         fun fromRcmdItem(rcmdItem: RcmdIndexData.RcmdItem) =
@@ -78,6 +80,8 @@ data class UgcItem(
                 author = videoInfo.owner.name,
                 authorMid = videoInfo.owner.mid,
                 cover = videoInfo.pic,
+                // web 热门不下发 staff 数组，仅以 rights.is_cooperation 标记联合投稿
+                cooperation = if (videoInfo.rights.isCooperation == 1) "等联合创作" else "",
                 play = videoInfo.stat.view,
                 danmaku = videoInfo.stat.danmaku,
                 pubTime = videoInfo.pubdate.smartDate,
@@ -100,6 +104,11 @@ data class UgcItem(
                 pubTime = pubTime,
                 danmaku = -1,
                 idx = card.base.idx.toInt(),
+                // 联合投稿文案（「等联合创作」）；作者行已含该文案时去重
+                cooperation =
+                    card.up.cooperation
+                        .takeIf { it.isNotBlank() && !card.rightDesc1.contains("联合创作") }
+                        .orEmpty(),
             )
         }
 
