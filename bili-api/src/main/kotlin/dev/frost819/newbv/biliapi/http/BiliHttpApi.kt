@@ -11,7 +11,7 @@ import dev.frost819.newbv.biliapi.util.BiliLogger
 import kotlinx.coroutines.CancellationException
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
 import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicData
-import dev.frost819.newbv.biliapi.http.entity.history.HistoryData
+import dev.frost819.newbv.biliapi.http.entity.history.HistoryV2Item
 import dev.frost819.newbv.biliapi.http.entity.home.RcmdIndexData
 import dev.frost819.newbv.biliapi.http.entity.home.RcmdTopData
 import dev.frost819.newbv.biliapi.http.entity.index.IndexResultData
@@ -518,22 +518,18 @@ object BiliHttpApi {
             }.body()
 
     /**
-     * 获取截止至目标id[max]和目标时间[viewAt]历史记录
+     * 旧版历史记录接口：返回完整稿件对象（含 rights.is_cooperation）。
      *
-     * @param business 分类 貌似无效
-     * @param pageSize 页面大小
+     * cursor 接口（/x/web-interface/history/cursor）不返回联合投稿信息，
+     * 卡片要显示「等联合创作」必须走本接口。pn 超过总页数时返回空数组。
      */
-    suspend fun getHistories(
-        max: Long = 0,
-        business: String = "",
-        viewAt: Long = 0,
+    suspend fun getHistoryV2(
+        pageNumber: Int = 1,
         pageSize: Int = 20,
-    ): BiliResponse<HistoryData> =
+    ): BiliResponse<List<HistoryV2Item>> =
         client
-            .get("/x/web-interface/history/cursor") {
-                parameter("max", max)
-                parameter("business", business)
-                parameter("view_at", viewAt)
+            .get("/x/v2/history") {
+                parameter("pn", pageNumber)
                 parameter("ps", pageSize)
             }.body()
 

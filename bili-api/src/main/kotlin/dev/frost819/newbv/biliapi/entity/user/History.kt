@@ -1,6 +1,7 @@
 package dev.frost819.newbv.biliapi.entity.user
 
 import bilibili.app.interfaces.v1.CursorItem
+import dev.frost819.newbv.biliapi.http.entity.history.HistoryV2Item
 
 // TODO 暂时仅解析 UGC 和 PGC
 data class HistoryData(
@@ -8,14 +9,22 @@ data class HistoryData(
     val data: List<HistoryItem>,
 ) {
     companion object {
-        fun fromHistoryResponse(data: dev.frost819.newbv.biliapi.http.entity.history.HistoryData) =
-            HistoryData(
-                cursor = data.cursor.viewAt,
-                data =
-                    data.list
-                        .filter { it.history.business == "archive" || it.history.business == "pgc" }
-                        .map { HistoryItem.fromHistoryItem(it) },
-            )
+        /**
+         * Web 通道（旧版接口 /x/v2/history）。
+         *
+         * [nextPage] 复用为 cursor 语义的「下一页页码」：返回空列表时置 0
+         * （ViewModel 以 cursor != 0 判定是否还有更多）。
+         */
+        fun fromHistoryV2(
+            items: List<HistoryV2Item>,
+            nextPage: Long,
+        ) = HistoryData(
+            cursor = nextPage,
+            data =
+                items
+                    .filter { it.business == "archive" || it.business == "pgc" }
+                    .map { HistoryItem.fromHistoryV2Item(it) },
+        )
 
         fun fromHistoryResponse(data: bilibili.app.interfaces.v1.CursorV2Reply) =
             HistoryData(
@@ -46,27 +55,35 @@ data class HistoryItem(
     val type: HistoryItemType,
     /** 播放数（仅 App 通道 gRPC CardUGC 提供，Web 通道与 OGV 记录缺失为 -1）。 */
     val play: Int = -1,
+    /** 联合投稿标识文案（如「等联合创作」），仅 Web 旧版接口提供；非联合投稿为空。 */
+    val cooperation: String = "",
 ) {
     companion object {
-        fun fromHistoryItem(item: dev.frost819.newbv.biliapi.http.entity.history.HistoryItem) =
+        fun fromHistoryV2Item(item: HistoryV2Item) =
             HistoryItem(
-                oid = item.history.oid,
-                bvid = item.history.bvid,
-                cid = item.history.cid,
-                kid = 0,
-                epid = item.history.epid,
+                oid = item.aid,
+                bvid = item.bvid,
+                cid = item.cid,
+                kid = item.kid,
+                epid = null,
                 seasonId = null,
                 title = item.title,
-                cover = item.cover,
-                author = item.authorName,
-                mid = item.authorMid,
+                cover = item.pic,
+                author = item.owner?.name ?: "",
+                mid = item.owner?.mid,
                 duration = item.duration,
                 progress = item.progress,
                 type =
-                    when (item.history.business) {
+                    when (item.business) {
                         "archive" -> HistoryItemType.Archive
                         "pgc" -> HistoryItemType.Pgc
                         else -> HistoryItemType.Unknown
+                    },
+                cooperation =
+                    if (item.rights?.isCooperation == 1) {
+                        "等联合创作"
+                    } else {
+                        ""
                     },
             )
 
