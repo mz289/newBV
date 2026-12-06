@@ -137,7 +137,6 @@ data class VideoCardData(
                 upName = item.author,
                 upMid = item.mid,
                 progress = progressRatio,
-                cooperation = item.cooperation,
             )
         }
 

@@ -251,8 +251,7 @@ class PersonalViewModel
                         historyCursor = data.cursor
                         _uiState.update {
                             it.copy(
-                                // 按页码分页时观看行为会使条目跨页移动，按 oid 去重防重复卡片
-                                historyItems = (it.historyItems + data.data).distinctBy { item -> item.oid },
+                                historyItems = it.historyItems + data.data,
                                 historyHasMore = data.cursor != 0L,
                             )
                         }
