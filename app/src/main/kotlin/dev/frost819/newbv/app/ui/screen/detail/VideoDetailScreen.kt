@@ -314,9 +314,9 @@ private fun VideoDetailContent(
                     ),
                 )
             },
-            onClickUp = {
+            onNavigateToUser = { mid, name, face ->
                 navController.navigate(
-                    UserSpaceRoute(mid = detail.author.mid, name = detail.author.name, face = detail.author.face),
+                    UserSpaceRoute(mid = mid, name = name, face = face),
                 )
             },
             focusSaver = focusSaver,
@@ -601,7 +601,7 @@ private fun VideoInfoHeader(
     onShowComments: () -> Unit,
     onClickTag: (Tag) -> Unit,
     onPlayVideo: () -> Unit,
-    onClickUp: () -> Unit,
+    onNavigateToUser: (mid: Long, name: String, face: String) -> Unit,
     focusSaver: FocusSaver,
 ) {
     val coverFocusRequester = focusSaver.focusRequesterFor("cover")
@@ -696,42 +696,41 @@ private fun VideoInfoHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(
-                    onClick = onClickUp,
-                    modifier =
-                        Modifier
-                            .focusSaverItem(focusSaver, "up")
-                            .touchClickable(onClick = onClickUp),
-                    shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-                    colors =
-                        ControlFocusDefaults.surfaceColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    border = ClickableSurfaceDefaults.border(focusedBorder = outerFocusBorder(4.dp)),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        AsyncImage(
-                            model = detail.author.face,
-                            contentDescription = null,
-                            modifier =
-                                Modifier
-                                    .size(24.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Text(
-                            text = detail.author.name,
-                            style = MaterialTheme.typography.labelMedium,
+                // UP 卡片：联合投稿（staff）时逐个显示成员（最多 3 个，超出以「等 N 人联合创作」收尾），
+                // 每个成员可点击进入其空间；非联合投稿保持单一 UP 卡片。关注按钮始终针对 UP 主本人。
+                val staffMembers = detail.staff
+                if (staffMembers.size > 1) {
+                    staffMembers.take(3).forEachIndexed { index, member ->
+                        UpChip(
+                            face = member.face,
+                            name = member.name,
+                            role = member.title.takeIf { it != "UP主" },
+                            focusKey = if (index == 0) "up" else "up_$index",
+                            onClick = { onNavigateToUser(member.mid, member.name, member.face) },
+                            focusSaver = focusSaver,
                         )
                     }
+                    Text(
+                        text =
+                            if (staffMembers.size > 3) {
+                                "等${staffMembers.size}人联合创作"
+                            } else {
+                                "联合创作"
+                            },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    UpChip(
+                        face = detail.author.face,
+                        name = detail.author.name,
+                        role = null,
+                        focusKey = "up",
+                        onClick = {
+                            onNavigateToUser(detail.author.mid, detail.author.name, detail.author.face)
+                        },
+                        focusSaver = focusSaver,
+                    )
                 }
                 UpActionButton(
                     text = if (isFollowing) "已关注" else "关注",
@@ -825,6 +824,68 @@ private fun VideoInfoHeader(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 详情页 UP 卡片（头像 + 昵称，可带分工后缀如「·调校」）。
+ *
+ * 焦点表达与原 UP 卡片一致：外描边、不放大（见 references/newbv-focus-styling.md）。
+ * [focusKey] 首个成员固定 "up"（保持跨导航焦点恢复兼容），其余成员用 "up_N"。
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun UpChip(
+    face: String,
+    name: String,
+    role: String?,
+    focusKey: String,
+    onClick: () -> Unit,
+    focusSaver: FocusSaver,
+) {
+    Surface(
+        onClick = onClick,
+        modifier =
+            Modifier
+                .focusSaverItem(focusSaver, focusKey)
+                .touchClickable(onClick = onClick),
+        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
+        colors =
+            ControlFocusDefaults.surfaceColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        border = ClickableSurfaceDefaults.border(focusedBorder = outerFocusBorder(4.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AsyncImage(
+                model = face,
+                contentDescription = null,
+                modifier =
+                    Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelMedium,
+            )
+            if (role != null) {
+                Text(
+                    text = "·$role",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
             }
         }
     }

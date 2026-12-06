@@ -5,6 +5,7 @@ import bilibili.app.view.v1.ViewReply
 import bilibili.app.view.v1.ugcSeasonOrNull
 import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.season.UgcSeason
+import dev.frost819.newbv.biliapi.http.entity.user.Staff
 import dev.frost819.newbv.biliapi.http.entity.video.VideoStat
 import java.util.Date
 
@@ -18,6 +19,8 @@ data class VideoDetail(
     val description: String,
     val stat: Stat,
     val author: Author,
+    /** 联合投稿成员列表（含 UP 主本人）；非联合投稿为空列表。 */
+    val staff: List<VideoStaffMember> = emptyList(),
     val pages: List<VideoPage>,
     val ugcSeason: UgcSeason?,
     val relatedVideos: List<RelatedVideo>,
@@ -45,6 +48,7 @@ data class VideoDetail(
                     description = viewReply.arc.desc,
                     stat = Stat.fromStat(viewReply.arc.stat),
                     author = Author.fromAuthor(viewReply.arc.author),
+                    staff = viewReply.staffList.map { VideoStaffMember.fromGrpcStaff(it) },
                     pages = viewReply.pagesList.map { VideoPage.fromViewPage(it) },
                     ugcSeason = viewReply.ugcSeasonOrNull?.let { UgcSeason.fromUgcSeason(it) },
                     relatedVideos = viewReply.relatesList.map { RelatedVideo.fromRelate(it) },
@@ -73,6 +77,7 @@ data class VideoDetail(
                     description = viewReply.activitySeason.arc.desc,
                     stat = Stat.fromStat(viewReply.activitySeason.arc.stat),
                     author = Author.fromAuthor(viewReply.activitySeason.arc.author),
+                    staff = viewReply.activitySeason.staffList.map { VideoStaffMember.fromGrpcStaff(it) },
                     pages = viewReply.activitySeason.pagesList.map { VideoPage.fromViewPage(it) },
                     ugcSeason =
                         viewReply.activitySeason.ugcSeasonOrNull?.let {
@@ -116,6 +121,7 @@ data class VideoDetail(
                 description = videoDetail.view.desc,
                 stat = Stat.fromVideoStat(videoDetail.view.stat),
                 author = Author.fromVideoOwner(videoDetail.view.owner),
+                staff = videoDetail.view.staff.map { VideoStaffMember.fromHttpStaff(it) },
                 pages = videoDetail.view.pages.map { VideoPage.fromVideoPage(it) },
                 ugcSeason = videoDetail.view.ugcSeason?.let { UgcSeason.fromUgcSeason(it) },
                 relatedVideos =
@@ -216,6 +222,37 @@ data class VideoDetail(
                     )
                 }
         }
+    }
+}
+
+/**
+ * 联合投稿成员（web 接口 staff 数组 / gRPC ViewReply.staff）。
+ *
+ * 第一项通常为 UP 主本人（title="UP主"），其余为合作成员（调校/剪辑/配音等分工）。
+ */
+data class VideoStaffMember(
+    val mid: Long,
+    val name: String,
+    val face: String,
+    /** 成员分工，如「UP主」「调校」「剪辑」。 */
+    val title: String,
+) {
+    companion object {
+        fun fromGrpcStaff(staff: bilibili.app.view.v1.Staff) =
+            VideoStaffMember(
+                mid = staff.mid,
+                name = staff.name,
+                face = staff.face,
+                title = staff.title,
+            )
+
+        fun fromHttpStaff(staff: Staff) =
+            VideoStaffMember(
+                mid = staff.mid,
+                name = staff.name,
+                face = staff.face,
+                title = staff.title,
+            )
     }
 }
 

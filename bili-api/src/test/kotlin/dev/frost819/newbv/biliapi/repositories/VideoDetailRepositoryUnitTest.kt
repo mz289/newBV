@@ -10,6 +10,9 @@ import dev.frost819.newbv.biliapi.http.entity.season.NewEP
 import dev.frost819.newbv.biliapi.http.entity.season.Publish
 import dev.frost819.newbv.biliapi.http.entity.season.SeasonRights
 import dev.frost819.newbv.biliapi.http.entity.season.WebSeasonData
+import dev.frost819.newbv.biliapi.http.entity.user.Official
+import dev.frost819.newbv.biliapi.http.entity.user.Staff
+import dev.frost819.newbv.biliapi.http.entity.user.Vip
 import dev.frost819.newbv.biliapi.http.entity.video.Dimension
 import dev.frost819.newbv.biliapi.http.entity.video.OnlineTotal
 import dev.frost819.newbv.biliapi.http.entity.video.OnlineTotalApp
@@ -102,6 +105,11 @@ class VideoDetailRepositoryUnitTest {
             assertThat(result.tags).hasSize(1)
             assertThat(result.tags[0].id).isEqualTo(42)
             assertThat(result.tags[0].name).isEqualTo("标签")
+            // 联合投稿 staff 映射（http 实体 → domain）
+            assertThat(result.staff).hasSize(1)
+            assertThat(result.staff[0].mid).isEqualTo(2L)
+            assertThat(result.staff[0].name).isEqualTo("合作UP")
+            assertThat(result.staff[0].title).isEqualTo("剪辑")
         }
 
     @Test
@@ -306,6 +314,34 @@ class VideoDetailRepositoryUnitTest {
             assertThat(result).isNull()
         }
 
+    private fun fakeHttpStaff() =
+        Staff(
+            mid = 2L,
+            title = "剪辑",
+            name = "合作UP",
+            face = "http://staff-face.test",
+            vip =
+                Vip(
+                    type = 0,
+                    status = 0,
+                    dueDate = 0L,
+                    themeType = 0,
+                    label =
+                        Vip.Label(
+                            text = "",
+                            textColor = "",
+                            bgStyle = 0,
+                            bgColor = "",
+                            borderColor = "",
+                        ),
+                    avatarSubscript = 0,
+                    nicknameColor = "",
+                    avatarSubscriptUrl = "",
+                ),
+            official = Official(role = 0, title = "", desc = "", type = -1),
+            follower = 99,
+        )
+
     private fun fakeHttpVideoDetail(): VideoDetail {
         val videoInfo =
             dev.frost819.newbv.biliapi.http.entity.video.VideoInfo(
@@ -327,6 +363,7 @@ class VideoDetailRepositoryUnitTest {
                 dynamic = "",
                 cid = 1051761130L,
                 dimension = Dimension(1920, 1080, 0),
+                staff = listOf(fakeHttpStaff()),
             )
         return VideoDetail(
             view = videoInfo,
