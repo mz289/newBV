@@ -1,6 +1,5 @@
 package dev.frost819.newbv.app.viewmodel.personal
 
-import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -92,12 +91,6 @@ sealed interface FavoriteFolderDialogState {
  * @property followingType 追番类型筛选。
  * @property followingStatus 追番状态筛选。
  * @property isLogin 是否已登录。
- * @property toViewSelectionMode 稍后再看多选模式。
- * @property toViewSelectedAids 稍后再看已选 aid 集合。
- * @property toViewBusy 稍后再看批量操作执行中。
- * @property historySelectionMode 历史记录多选模式。
- * @property historySelectedKeys 历史记录已选 key 集合（`类型_oid`）。
- * @property historyBusy 历史记录批量操作执行中。
  * @property favoriteFolderDialog 收藏夹新建/编辑弹窗状态，null 表示未打开。
  * @property favoriteFolderError 收藏夹弹窗内的错误文案。
  * @property favoriteFolderBusy 收藏夹管理操作执行中。
@@ -134,19 +127,10 @@ data class PersonalUiState(
     val followingType: FollowingSeasonType = FollowingSeasonType.Bangumi,
     val followingStatus: FollowingSeasonStatus = FollowingSeasonStatus.All,
     val isLogin: Boolean = false,
-    val toViewSelectionMode: Boolean = false,
-    val toViewSelectedAids: Set<Long> = emptySet(),
-    val toViewBusy: Boolean = false,
-    val historySelectionMode: Boolean = false,
-    val historySelectedKeys: Set<String> = emptySet(),
-    val historyBusy: Boolean = false,
     val favoriteFolderDialog: FavoriteFolderDialogState? = null,
     val favoriteFolderError: String? = null,
     val favoriteFolderBusy: Boolean = false,
 )
-
-/** 历史记录条目的稳定 key：业务类型 + 目标 id（同一视频的多条记录视为同一条）。 */
-internal fun historyItemKey(item: HistoryItem): String = "${item.type.name}_${item.oid}"
 
 /**
  * 个人页 ViewModel。
@@ -258,105 +242,8 @@ class PersonalViewModel
          * 刷新稍后再看列表。
          */
         fun refreshToView() {
-            exitToViewSelectionMode()
             _uiState.update { it.copy(toViewItems = emptyList(), toViewError = false) }
             loadToView()
-        }
-
-        /** 进入/退出稍后再看多选模式（切换时清空已选）。 */
-        fun toggleToViewSelectionMode() {
-            _uiState.update {
-                it.copy(
-                    toViewSelectionMode = !it.toViewSelectionMode,
-                    toViewSelectedAids = emptySet(),
-                )
-            }
-        }
-
-        private fun exitToViewSelectionMode() {
-            _uiState.update { it.copy(toViewSelectionMode = false, toViewSelectedAids = emptySet()) }
-        }
-
-        /**
-         * 多选模式下切换一条稍后再看的选中状态。
-         *
-         * 非多选模式时忽略（卡片点击应走播放）。
-         *
-         * @param aid 稿件 aid
-         */
-        fun toggleToViewSelected(aid: Long) {
-            if (!_uiState.value.toViewSelectionMode) return
-            _uiState.update {
-                it.copy(
-                    toViewSelectedAids =
-                        if (aid in it.toViewSelectedAids) {
-                            it.toViewSelectedAids - aid
-                        } else {
-                            it.toViewSelectedAids + aid
-                        },
-                )
-            }
-        }
-
-        /** 全选/取消全选稍后再看（已全选时取消全选）。 */
-        fun selectAllToView() {
-            val state = _uiState.value
-            if (!state.toViewSelectionMode) return
-            val all = state.toViewItems.map { it.oid }.toSet()
-            _uiState.update {
-                it.copy(toViewSelectedAids = if (it.toViewSelectedAids == all) emptySet() else all)
-            }
-        }
-
-        /**
-         * 批量删除已选的稍后再看。
-         *
-         * 成功后原地移除并清空选择；列表删空时自动退出多选模式。
-         */
-        fun deleteSelectedToView() {
-            val selected = _uiState.value.toViewSelectedAids
-            if (selected.isEmpty() || _uiState.value.toViewBusy) return
-            viewModelScope.launch {
-                _uiState.update { it.copy(toViewBusy = true) }
-                runCatching {
-                    toViewRepository.delToViewBatch(aids = selected.toList(), preferApiType = Prefs.apiType)
-                }.onSuccess {
-                    _uiState.update { state ->
-                        val remaining = state.toViewItems.filterNot { it.oid in selected }
-                        state.copy(
-                            toViewItems = remaining,
-                            toViewSelectedAids = emptySet(),
-                            toViewSelectionMode = remaining.isNotEmpty(),
-                        )
-                    }
-                    _effect.emit(PersonalUiEffect.ShowToast("已删除 ${selected.size} 个视频"))
-                }.onFailure { error ->
-                    error.rethrowUnlessTimeout()
-                    logger.error(error) { "Failed to batch delete toview" }
-                    _effect.emit(PersonalUiEffect.ShowToast("删除失败: ${error.message ?: "未知错误"}"))
-                }
-                _uiState.update { it.copy(toViewBusy = false) }
-            }
-        }
-
-        /** 清空稍后再看列表（成功后退出多选模式）。 */
-        fun clearToView() {
-            if (_uiState.value.toViewBusy) return
-            viewModelScope.launch {
-                _uiState.update { it.copy(toViewBusy = true) }
-                runCatching {
-                    toViewRepository.clearToView(preferApiType = Prefs.apiType)
-                }.onSuccess {
-                    exitToViewSelectionMode()
-                    _uiState.update { it.copy(toViewItems = emptyList()) }
-                    _effect.emit(PersonalUiEffect.ShowToast("已清空稍后再看"))
-                }.onFailure { error ->
-                    error.rethrowUnlessTimeout()
-                    logger.error(error) { "Failed to clear toview" }
-                    _effect.emit(PersonalUiEffect.ShowToast("清空失败: ${error.message ?: "未知错误"}"))
-                }
-                _uiState.update { it.copy(toViewBusy = false) }
-            }
         }
 
         // endregion
@@ -411,121 +298,9 @@ class PersonalViewModel
                     historyItems = emptyList(),
                     historyHasMore = true,
                     historyError = false,
-                    historySelectionMode = false,
-                    historySelectedKeys = emptySet(),
                 )
             }
             loadHistory()
-        }
-
-        /** 进入/退出历史记录多选模式（切换时清空已选）。 */
-        fun toggleHistorySelectionMode() {
-            _uiState.update {
-                it.copy(
-                    historySelectionMode = !it.historySelectionMode,
-                    historySelectedKeys = emptySet(),
-                )
-            }
-        }
-
-        /**
-         * 多选模式下切换一条历史记录的选中状态。
-         *
-         * @param item 历史记录条目
-         */
-        fun toggleHistorySelected(item: HistoryItem) {
-            if (!_uiState.value.historySelectionMode) return
-            val key = historyItemKey(item)
-            _uiState.update {
-                it.copy(
-                    historySelectedKeys =
-                        if (key in it.historySelectedKeys) {
-                            it.historySelectedKeys - key
-                        } else {
-                            it.historySelectedKeys + key
-                        },
-                )
-            }
-        }
-
-        /** 全选/取消全选历史记录（已全选时取消全选）。 */
-        fun selectAllHistory() {
-            val state = _uiState.value
-            if (!state.historySelectionMode) return
-            val all = state.historyItems.map { historyItemKey(it) }.toSet()
-            _uiState.update {
-                it.copy(historySelectedKeys = if (it.historySelectedKeys == all) emptySet() else all)
-            }
-        }
-
-        /**
-         * 删除已选的历史记录。
-         *
-         * 历史删除接口按条调用：逐条删除并汇总结果，成功项原地移除；
-         * 列表删空时自动退出多选模式。部分失败时提示成功/失败条数。
-         */
-        fun deleteSelectedHistory() {
-            val state = _uiState.value
-            val targets = state.historyItems.filter { historyItemKey(it) in state.historySelectedKeys }
-            if (targets.isEmpty() || state.historyBusy) return
-            viewModelScope.launch {
-                _uiState.update { it.copy(historyBusy = true) }
-                val removedKeys = mutableListOf<String>()
-                var failedCount = 0
-                for (item in targets) {
-                    runCatching {
-                        historyRepository.deleteHistory(item = item, preferApiType = Prefs.apiType)
-                    }.onSuccess {
-                        removedKeys += historyItemKey(item)
-                    }.onFailure { error ->
-                        error.rethrowUnlessTimeout()
-                        failedCount++
-                        logger.error(error) { "Failed to delete history ${item.oid}" }
-                    }
-                }
-                _uiState.update { current ->
-                    val remaining = current.historyItems.filterNot { historyItemKey(it) in removedKeys }
-                    current.copy(
-                        historyItems = remaining,
-                        historySelectedKeys = emptySet(),
-                        historySelectionMode = remaining.isNotEmpty(),
-                    )
-                }
-                val message =
-                    if (failedCount == 0) {
-                        "已删除 ${removedKeys.size} 条记录"
-                    } else {
-                        "已删除 ${removedKeys.size} 条，${failedCount} 条失败"
-                    }
-                _effect.emit(PersonalUiEffect.ShowToast(message))
-                _uiState.update { it.copy(historyBusy = false) }
-            }
-        }
-
-        /** 清空全部历史记录（成功后退出多选模式）。 */
-        fun clearHistory() {
-            if (_uiState.value.historyBusy) return
-            viewModelScope.launch {
-                _uiState.update { it.copy(historyBusy = true) }
-                runCatching {
-                    historyRepository.clearHistory(preferApiType = Prefs.apiType)
-                }.onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            historyItems = emptyList(),
-                            historyHasMore = false,
-                            historySelectionMode = false,
-                            historySelectedKeys = emptySet(),
-                        )
-                    }
-                    _effect.emit(PersonalUiEffect.ShowToast("已清空历史记录"))
-                }.onFailure { error ->
-                    error.rethrowUnlessTimeout()
-                    logger.error(error) { "Failed to clear history" }
-                    _effect.emit(PersonalUiEffect.ShowToast("清空失败: ${error.message ?: "未知错误"}"))
-                }
-                _uiState.update { it.copy(historyBusy = false) }
-            }
         }
 
         // endregion

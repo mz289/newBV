@@ -57,14 +57,12 @@ fun PersonalContent(
                     viewModel = viewModel,
                     navController = navController,
                     focusSaver = focusSaver,
-                    topNavFocusRequester = navFocusRequester,
                 )
             PersonalTopNavItem.History ->
                 HistoryScreen(
                     viewModel = viewModel,
                     navController = navController,
                     focusSaver = focusSaver,
-                    topNavFocusRequester = navFocusRequester,
                 )
             PersonalTopNavItem.Favorite ->
                 FavoriteScreen(
