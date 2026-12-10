@@ -39,6 +39,19 @@ data class DynamicVideoData(
 }
 
 /**
+ * 用户空间动态（仅视频稿）分页数据。
+ *
+ * @property videos 视频动态（图文/专栏/转发等已在映射时丢弃）
+ * @property hasMore 是否还有更多
+ * @property offset 分页偏移
+ */
+data class SpaceDynamicVideoPage(
+    val videos: List<DynamicVideo>,
+    val hasMore: Boolean,
+    val offset: String,
+)
+
+/**
  * 动态视频
  *
  * @property aid 视频av号
@@ -89,6 +102,30 @@ data class DynamicVideo(
                 play = convertStringPlayCountToNumberPlayCount(archive.stat.play),
                 danmaku = convertStringPlayCountToNumberPlayCount(archive.stat.danmaku),
                 pubTime = author.pubTime,
+            )
+        }
+
+        /**
+         * 从 Web 空间动态 JSON 提取视频稿（只接受 `DYNAMIC_TYPE_AV`）。
+         *
+         * 非视频动态返回 null；`cid`/时长在 Web 列表里没有可靠字段，置 0。
+         */
+        fun fromSpaceDynamic(item: dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicFeedItemJson): DynamicVideo? {
+            if (item.type != "DYNAMIC_TYPE_AV") return null
+            val archive = item.modules.moduleDynamic?.major?.archive ?: return null
+            val author = item.modules.moduleAuthor
+            return DynamicVideo(
+                aid = archive.aid.toLongOrNull() ?: return null,
+                bvid = archive.bvid.ifBlank { null },
+                cid = 0L,
+                title = archive.title,
+                cover = archive.cover,
+                author = author?.name.orEmpty(),
+                authorMid = author?.mid ?: 0L,
+                duration = 0,
+                play = archive.stat?.play?.toIntOrNull() ?: 0,
+                danmaku = archive.stat?.danmaku?.toIntOrNull() ?: 0,
+                pubTime = author?.pubTime.orEmpty(),
             )
         }
 

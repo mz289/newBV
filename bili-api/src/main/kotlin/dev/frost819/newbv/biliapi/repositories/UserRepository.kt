@@ -4,7 +4,9 @@ import bilibili.app.dynamic.v2.DynamicGrpcKt
 import bilibili.app.dynamic.v2.Refresh
 import bilibili.app.dynamic.v2.dynVideoReq
 import dev.frost819.newbv.biliapi.entity.ApiType
+import dev.frost819.newbv.biliapi.entity.user.DynamicVideo
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideoData
+import dev.frost819.newbv.biliapi.entity.user.SpaceDynamicVideoPage
 import dev.frost819.newbv.biliapi.entity.user.FollowedUser
 import dev.frost819.newbv.biliapi.entity.user.SpaceCollectionData
 import dev.frost819.newbv.biliapi.entity.user.SpaceCollectionPage
@@ -346,6 +348,58 @@ class UserRepository(
                     )
                 }.getOrElse { handleGrpcException(it) }
                     .let { DynamicVideoData.fromDynamicData(it) }
+            }
+        }
+
+    /**
+     * 获取指定用户（UP 空间）的动态视频列表。
+     *
+     * 仅保留视频稿（`DYNAMIC_TYPE_AV` / `DYN_ARCHIVE`），图文/专栏/转发等类型丢弃；
+     * Web 走 `/x/polymer/web-dynamic/v1/feed/space`，App 走 gRPC `DynSpace`。
+     *
+     * @param hostMid 空间主人 mid
+     * @param offset 分页 offset（首页传空串）
+     * @param preferApiType 用户偏好的 API 通道
+     */
+    suspend fun getUserDynamics(
+        hostMid: Long,
+        offset: String,
+        preferApiType: ApiType,
+    ): SpaceDynamicVideoPage =
+        when (authRepository.effectiveApiType(preferApiType, "user")) {
+            ApiType.Web -> {
+                val responseData =
+                    BiliHttpApi
+                        .getUserDynamicList(
+                            hostMid = hostMid,
+                            offset = offset,
+                        ).getResponseData()
+                SpaceDynamicVideoPage(
+                    videos = responseData.items.mapNotNull { DynamicVideo.fromSpaceDynamic(it) },
+                    hasMore = responseData.hasMore,
+                    offset = responseData.offset,
+                )
+            }
+
+            ApiType.App -> {
+                val stub = dynamicStub ?: throw IllegalStateException("App gRPC channel is not initialized")
+                runCatching {
+                    stub.dynSpace(
+                        bilibili.app.dynamic.v2.dynSpaceReq {
+                            hostUid = hostMid
+                            page = if (offset == "") 1L else 2L
+                            historyOffset = offset
+                            localTime = 8
+                        },
+                    )
+                }.getOrElse { handleGrpcException(it) }
+                    .let { reply ->
+                        SpaceDynamicVideoPage(
+                            videos = reply.listList.mapNotNull { DynamicVideo.fromDynamicVideoItem(it) },
+                            hasMore = reply.hasMore,
+                            offset = reply.historyOffset,
+                        )
+                    }
             }
         }
 

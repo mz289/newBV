@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * [HistoryRepository] 的单元测试。
@@ -114,6 +115,118 @@ class HistoryRepositoryUnitTest {
 
             assertThat(result.data).isEmpty()
         }
+
+    // ------------------------------------------------------------------
+    // deleteHistory / clearHistory（仅 Web 路径；App 路径依赖 gRPC）
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `deleteHistory Web builds archive kid from oid and passes csrf`() =
+        runTest {
+            authRepository.biliJct = "test-bili-jct"
+            coEvery { BiliHttpApi.deleteHistory(any(), any()) } returns Pair(true, "")
+
+            repository.deleteHistory(item = historyItem(HistoryItemType.Archive, oid = 555L), preferApiType = ApiType.Web)
+
+            coVerify(exactly = 1) { BiliHttpApi.deleteHistory(eq("archive_555"), eq("test-bili-jct")) }
+        }
+
+    @Test
+    fun `deleteHistory Web builds pgc kid from oid`() =
+        runTest {
+            authRepository.biliJct = "test-bili-jct"
+            coEvery { BiliHttpApi.deleteHistory(any(), any()) } returns Pair(true, "")
+
+            repository.deleteHistory(item = historyItem(HistoryItemType.Pgc, oid = 47836L), preferApiType = ApiType.Web)
+
+            coVerify(exactly = 1) { BiliHttpApi.deleteHistory(eq("pgc_47836"), eq("test-bili-jct")) }
+        }
+
+    @Test
+    fun `deleteHistory Web rejects unsupported item type without calling API`() =
+        runTest {
+            authRepository.biliJct = "test-bili-jct"
+
+            assertThrows<IllegalArgumentException> {
+                repository.deleteHistory(
+                    item = historyItem(HistoryItemType.Unknown, oid = 1L),
+                    preferApiType = ApiType.Web,
+                )
+            }
+
+            coVerify(exactly = 0) { BiliHttpApi.deleteHistory(any(), any()) }
+        }
+
+    @Test
+    fun `deleteHistory Web throws when API returns failure`() =
+        runTest {
+            authRepository.biliJct = "test-bili-jct"
+            coEvery { BiliHttpApi.deleteHistory(any(), any()) } returns Pair(false, "not found")
+
+            val error =
+                assertThrows<Exception> {
+                    repository.deleteHistory(
+                        item = historyItem(HistoryItemType.Archive, oid = 555L),
+                        preferApiType = ApiType.Web,
+                    )
+                }
+
+            assertThat(error.message).contains("删除历史记录失败")
+        }
+
+    @Test
+    fun `deleteHistory Web throws when biliJct is null`() =
+        runTest {
+            authRepository.biliJct = null
+
+            assertThrows<IllegalStateException> {
+                repository.deleteHistory(
+                    item = historyItem(HistoryItemType.Archive, oid = 555L),
+                    preferApiType = ApiType.Web,
+                )
+            }
+        }
+
+    @Test
+    fun `clearHistory Web passes csrf`() =
+        runTest {
+            authRepository.biliJct = "test-bili-jct"
+            coEvery { BiliHttpApi.clearHistory(any()) } returns Pair(true, "")
+
+            repository.clearHistory(preferApiType = ApiType.Web)
+
+            coVerify(exactly = 1) { BiliHttpApi.clearHistory(eq("test-bili-jct")) }
+        }
+
+    @Test
+    fun `clearHistory Web throws when API returns failure`() =
+        runTest {
+            authRepository.biliJct = "test-bili-jct"
+            coEvery { BiliHttpApi.clearHistory(any()) } returns Pair(false, "denied")
+
+            val error = assertThrows<Exception> { repository.clearHistory(preferApiType = ApiType.Web) }
+
+            assertThat(error.message).contains("清空历史记录失败")
+        }
+
+    private fun historyItem(
+        type: HistoryItemType,
+        oid: Long,
+    ) = dev.frost819.newbv.biliapi.entity.user.HistoryItem(
+        oid = oid,
+        bvid = "",
+        cid = 0L,
+        kid = 42L,
+        epid = null,
+        seasonId = null,
+        title = "title",
+        cover = "",
+        author = "up",
+        mid = null,
+        duration = 0,
+        progress = 0,
+        type = type,
+    )
 
     private fun fakeHistoryItem(
         business: String,

@@ -11,6 +11,7 @@ import dev.frost819.newbv.biliapi.util.BiliLogger
 import kotlinx.coroutines.CancellationException
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
 import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicData
+import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicFeedListResponse
 import dev.frost819.newbv.biliapi.http.entity.history.HistoryData
 import dev.frost819.newbv.biliapi.http.entity.home.RcmdIndexData
 import dev.frost819.newbv.biliapi.http.entity.home.RcmdTopData
@@ -55,6 +56,7 @@ import dev.frost819.newbv.biliapi.http.entity.video.OnlineTotalApp
 import dev.frost819.newbv.biliapi.http.entity.video.PgcPlayUrlData
 import dev.frost819.newbv.biliapi.http.entity.video.PlayUrlData
 import dev.frost819.newbv.biliapi.http.entity.video.PopularVideoData
+import dev.frost819.newbv.biliapi.http.entity.video.RankingVideoData
 import dev.frost819.newbv.biliapi.http.entity.video.SetVideoFavorite
 import dev.frost819.newbv.biliapi.http.entity.video.Timeline
 import dev.frost819.newbv.biliapi.http.entity.video.TimelineAppData
@@ -499,6 +501,23 @@ object BiliHttpApi {
     /**
      * 通过[sessData]获取用户个人信息
      */
+    /**
+     * 获取用户空间动态列表（Web）。
+     *
+     * @param hostMid 空间主人 mid
+     * @param offset 上一页返回的 offset
+     */
+    suspend fun getUserDynamicList(
+        hostMid: Long,
+        offset: String? = null,
+    ): BiliResponse<DynamicFeedListResponse> =
+        client
+            .get("/x/polymer/web-dynamic/v1/feed/space") {
+                parameter("timezone_offset", -480)
+                parameter("host_mid", hostMid)
+                offset?.takeIf { it.isNotBlank() }?.let { parameter("offset", it) }
+            }.body()
+
     suspend fun getUserSelfInfo(): BiliResponse<MyInfoData> = client.get("/x/space/myinfo").body()
 
     /**
@@ -2210,6 +2229,313 @@ object BiliHttpApi {
                 parameter("device", device)
                 parameter("plat", plat)
             }.body()
+    /**
+     * 获取全站/分区排行榜（UGC 稿件）
+     *
+     * 端点：GET /x/web-interface/ranking/v2（免登录，匿名实测 code=0；单次最多 100 条，无分页，
+     * 名次由列表下标决定）。番剧/综艺等 PGC 分区在该端点返回 -400，不在支持范围内。
+     *
+     * @param rid 分区 tid，0 为全站（分区清单见 `RankRegion`）
+     * @param type 榜单类型，目前仅支持 all
+     */
+    suspend fun getRankingVideos(
+        rid: Int,
+        type: String = "all",
+    ): BiliResponse<RankingVideoData> =
+        client
+            .get("/x/web-interface/ranking/v2") {
+                parameter("rid", rid)
+                parameter("type", type)
+            }.body()
+
+    /**
+     * 批量删除稍后再看
+     *
+     * 端点：POST /x/v2/history/toview/v2/dels（需要登录）
+     *
+     * @param aids 稿件 avid 列表（逗号拼接后作为 `aids` 参数）
+     */
+    suspend fun delToViewBatch(
+        aids: List<Long>,
+        csrf: String? = null,
+        accessKey: String? = null,
+    ): Pair<Boolean, String> {
+        checkToken(accessKey)
+        require(aids.isNotEmpty()) { "aids cannot be empty" }
+        val response =
+            client
+                .post("/x/v2/history/toview/v2/dels") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("aids", aids.joinToString(separator = ","))
+                                csrf?.let { append("csrf", it) }
+                                accessKey?.let { append("access_key", it) }
+                            },
+                        ),
+                    )
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 清空稍后再看列表
+     *
+     * 端点：POST /x/v2/history/toview/clear（需要登录）
+     */
+    suspend fun clearToView(
+        csrf: String? = null,
+        accessKey: String? = null,
+    ): Pair<Boolean, String> {
+        checkToken(accessKey)
+        val response =
+            client
+                .post("/x/v2/history/toview/clear") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                csrf?.let { append("csrf", it) }
+                                accessKey?.let { append("access_key", it) }
+                            },
+                        ),
+                    )
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 删除一条历史记录（Cookie 通道）
+     *
+     * 端点：POST /x/v2/history/delete。App 通道请走 gRPC `History.Delete`（需要历史记录 kid）。
+     *
+     * @param kid 目标记录，格式为 `{业务类型}_{目标id}`：视频 archive_{aid}、剧集 pgc_{ssid}
+     * @param csrf bili_jct
+     */
+    suspend fun deleteHistory(
+        kid: String,
+        csrf: String,
+    ): Pair<Boolean, String> {
+        val response =
+            client
+                .post("/x/v2/history/delete") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("kid", kid)
+                                append("csrf", csrf)
+                            },
+                        ),
+                    )
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 清空历史记录（Cookie 通道）
+     *
+     * 端点：POST /x/v2/history/clear。App 通道请走 gRPC `History.Clear`（按 business 清空）。
+     *
+     * @param csrf bili_jct
+     */
+    suspend fun clearHistory(
+        csrf: String,
+    ): Pair<Boolean, String> {
+        val response =
+            client
+                .post("/x/v2/history/clear") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("csrf", csrf)
+                            },
+                        ),
+                    )
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 获取收藏夹详情（含简介、隐私等完整信息）
+     *
+     * 端点：GET /x/v3/fav/folder/info（需要登录；收藏夹列表接口不下发简介，
+     * 编辑收藏夹前用本接口回填，避免把已有简介覆盖成空）
+     *
+     * @param mediaId 收藏夹 ID
+     */
+    suspend fun getFavoriteFolderInfo(
+        mediaId: Long,
+        accessKey: String? = null,
+    ): BiliResponse<FavoriteFolderInfoListData> =
+        client
+            .get("/x/v3/fav/folder/info") {
+                checkToken(accessKey)
+                parameter("media_id", mediaId)
+                accessKey?.let { parameter("access_key", it) }
+            }.body()
+
+    /**
+     * 新建收藏夹
+     *
+     * 端点：POST /x/v3/fav/folder/add（需要登录）
+     *
+     * @param title 标题（必填）
+     * @param intro 简介
+     * @param privacy 隐私：0 公开 / 1 私密
+     */
+    suspend fun addFavoriteFolder(
+        title: String,
+        intro: String = "",
+        privacy: Int = 0,
+        csrf: String? = null,
+        accessKey: String? = null,
+    ): Pair<Boolean, String> {
+        checkToken(accessKey)
+        val response =
+            client
+                .post("/x/v3/fav/folder/add") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("title", title)
+                                append("intro", intro)
+                                append("privacy", "$privacy")
+                                csrf?.let { append("csrf", it) }
+                                accessKey?.let { append("access_key", it) }
+                            },
+                        ),
+                    )
+                    header("referer", "https://www.bilibili.com")
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 编辑收藏夹（标题/简介/隐私）
+     *
+     * 端点：POST /x/v3/fav/folder/edit（需要登录，仅能编辑自己创建的收藏夹）
+     *
+     * @param mediaId 收藏夹 ID
+     */
+    suspend fun editFavoriteFolder(
+        mediaId: Long,
+        title: String,
+        intro: String = "",
+        privacy: Int = 0,
+        csrf: String? = null,
+        accessKey: String? = null,
+    ): Pair<Boolean, String> {
+        checkToken(accessKey)
+        val response =
+            client
+                .post("/x/v3/fav/folder/edit") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("media_id", "$mediaId")
+                                append("title", title)
+                                append("intro", intro)
+                                append("privacy", "$privacy")
+                                csrf?.let { append("csrf", it) }
+                                accessKey?.let { append("access_key", it) }
+                            },
+                        ),
+                    )
+                    header("referer", "https://www.bilibili.com")
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 删除收藏夹（可批量）
+     *
+     * 端点：POST /x/v3/fav/folder/del（需要登录；默认收藏夹不可删除）
+     *
+     * @param mediaIds 收藏夹 ID 列表
+     */
+    suspend fun delFavoriteFolders(
+        mediaIds: List<Long>,
+        csrf: String? = null,
+        accessKey: String? = null,
+    ): Pair<Boolean, String> {
+        checkToken(accessKey)
+        require(mediaIds.isNotEmpty()) { "mediaIds cannot be empty" }
+        val response =
+            client
+                .post("/x/v3/fav/folder/del") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("media_ids", mediaIds.joinToString(separator = ","))
+                                csrf?.let { append("csrf", it) }
+                                accessKey?.let { append("access_key", it) }
+                            },
+                        ),
+                    )
+                    header("referer", "https://www.bilibili.com")
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 清理收藏夹中的失效内容（已删除/失效稿件）
+     *
+     * 端点：POST /x/v3/fav/folder/clean（需要登录）
+     *
+     * @param mediaId 收藏夹 ID
+     */
+    suspend fun cleanFavoriteFolder(
+        mediaId: Long,
+        csrf: String? = null,
+        accessKey: String? = null,
+    ): Pair<Boolean, String> {
+        checkToken(accessKey)
+        val response =
+            client
+                .post("/x/v3/fav/folder/clean") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("media_id", "$mediaId")
+                                csrf?.let { append("csrf", it) }
+                                accessKey?.let { append("access_key", it) }
+                            },
+                        ),
+                    )
+                    header("referer", "https://www.bilibili.com")
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
+    /**
+     * 置顶收藏夹
+     *
+     * 端点：POST /x/v3/fav/folder/add_top（需要登录，仅能置顶自己创建的收藏夹）
+     *
+     * @param mediaId 收藏夹 ID
+     */
+    suspend fun topFavoriteFolder(
+        mediaId: Long,
+        csrf: String? = null,
+        accessKey: String? = null,
+    ): Pair<Boolean, String> {
+        checkToken(accessKey)
+        val response =
+            client
+                .post("/x/v3/fav/folder/add_top") {
+                    setBody(
+                        FormDataContent(
+                            Parameters.build {
+                                append("media_id", "$mediaId")
+                                csrf?.let { append("csrf", it) }
+                                accessKey?.let { append("access_key", it) }
+                            },
+                        ),
+                    )
+                    header("referer", "https://www.bilibili.com")
+                }.body<BiliResponseWithoutData>()
+        return Pair(response.code == 0, response.message)
+    }
+
 }
 
 enum class SeasonIndexType(

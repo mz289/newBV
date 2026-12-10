@@ -150,6 +150,7 @@ private fun UserSpaceScreen(
             UserSpaceSection.Videos -> state.videos.size
             UserSpaceSection.Seasons, UserSpaceSection.Series -> state.collections.size
             UserSpaceSection.Fav -> state.favFolders.size
+            UserSpaceSection.Dynamics -> state.dynamics.size
         }
 
     LaunchedEffect(gridState, displayedItemCount) {
@@ -289,6 +290,40 @@ private fun UserSpaceScreen(
                         ) {
                             Text(
                                 text = "TA还没有公开收藏夹",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            UserSpaceSection.Dynamics -> {
+                itemsIndexed(
+                    items = state.dynamics,
+                    key = { _, video -> "dyn_${video.aid}" },
+                ) { index, video ->
+                    val cardData = remember(video) { VideoCardData.fromDynamicVideo(video) }
+                    SmallVideoCard(
+                        modifier = Modifier.focusSaverItem(focusSaver, "user_space_dyn_$index"),
+                        data = cardData,
+                        onClick = { navController.navigateFromVideoCard(cardData) },
+                        onGoToDetailPage = {
+                            navController.navigateFromVideoCard(cardData, forceDetail = true)
+                        },
+                    )
+                }
+                if (!state.loading && !state.error && state.dynamics.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 96.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "TA还没有发布过视频动态",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

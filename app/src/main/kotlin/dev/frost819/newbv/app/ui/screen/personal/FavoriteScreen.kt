@@ -11,7 +11,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -19,6 +21,7 @@ import androidx.navigation.NavController
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import dev.frost819.newbv.app.entity.personal.FavoriteSortOrder
+import dev.frost819.newbv.app.ui.component.ActionChip
 import dev.frost819.newbv.app.ui.component.EmptyTip
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.InfiniteScrollEffect
@@ -29,6 +32,8 @@ import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videoCardGridCells
 import dev.frost819.newbv.app.ui.component.videoGridHSpacing
 import dev.frost819.newbv.app.ui.component.videoGridVSpacing
+import dev.frost819.newbv.app.ui.component.dialog.ActionListDialog
+import dev.frost819.newbv.app.ui.component.dialog.ConfirmDialog
 import dev.frost819.newbv.app.ui.component.videocard.SmallVideoCard
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
 import dev.frost819.newbv.app.ui.navigation.UserSpaceRoute
@@ -37,6 +42,7 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
+import dev.frost819.newbv.app.viewmodel.personal.FavoriteFolderDialogState
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
 import dev.frost819.newbv.core.focus.ControlFocusDefaults
 import dev.frost819.newbv.core.focus.outerFocusBorder
@@ -62,6 +68,12 @@ fun FavoriteScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+    var showManageMenu by remember { mutableStateOf(false) }
+    var pendingDeleteFolder by remember { mutableStateOf<dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata?>(null) }
+    val currentFolder =
+        remember(state.favoriteFolders, state.currentFolderId) {
+            state.favoriteFolders.firstOrNull { it.id == state.currentFolderId }
+        }
 
     CollectWatchLaterEffects(watchLaterViewModel)
 
@@ -139,6 +151,19 @@ fun FavoriteScreen(
                         )
                     }
                 }
+                item {
+                    ActionChip(
+                        text = "＋ 新建",
+                        onClick = { viewModel.showCreateFavoriteFolderDialog() },
+                    )
+                }
+                item {
+                    ActionChip(
+                        text = "管理",
+                        onClick = { showManageMenu = true },
+                        enabled = currentFolder != null,
+                    )
+                }
             }
 
             // 服务端数据驱动排序：B 站按全量收藏内容排序后分页，切换即重载当前收藏夹
@@ -202,5 +227,58 @@ fun FavoriteScreen(
                 )
             }
         }
+    }
+
+    // 管理当前收藏夹（编辑 / 置顶 / 清理失效 / 删除）
+    if (showManageMenu && currentFolder != null) {
+        ActionListDialog(
+            title = "管理「${currentFolder.title}」",
+            actions =
+                buildList {
+                    add("编辑标题 / 简介 / 可见范围" to { viewModel.showEditFavoriteFolderDialog(currentFolder) })
+                    add("置顶" to { viewModel.topFavoriteFolder(currentFolder) })
+                    add("清理失效内容" to { viewModel.cleanFavoriteFolderInvalid(currentFolder) })
+                    if (!currentFolder.isDefault) {
+                        add(
+                            "删除收藏夹" to {
+                                pendingDeleteFolder = currentFolder
+                            },
+                        )
+                    }
+                },
+            onDismiss = { showManageMenu = false },
+        )
+    }
+
+    // 删除收藏夹二次确认
+    pendingDeleteFolder?.let { folder ->
+        ConfirmDialog(
+            title = "删除收藏夹",
+            message = "删除「${folder.title}」后，其中收藏的视频不会被删除。此操作不可撤销。",
+            confirmText = "删除",
+            busy = state.favoriteFolderBusy,
+            onConfirm = {
+                viewModel.deleteFavoriteFolder(folder)
+                pendingDeleteFolder = null
+            },
+            onDismiss = { pendingDeleteFolder = null },
+        )
+    }
+
+    // 新建 / 编辑收藏夹弹窗
+    state.favoriteFolderDialog?.let { dialog ->
+        FavoriteFolderDialog(
+            folder =
+                when (dialog) {
+                    FavoriteFolderDialogState.Create -> null
+                    is FavoriteFolderDialogState.Edit -> dialog.folder
+                },
+            error = state.favoriteFolderError,
+            busy = state.favoriteFolderBusy || (dialog as? FavoriteFolderDialogState.Edit)?.loadingInfo == true,
+            onConfirm = { title, intro, isPrivate ->
+                viewModel.confirmFavoriteFolderDialog(title, intro, isPrivate)
+            },
+            onDismiss = viewModel::dismissFavoriteFolderDialog,
+        )
     }
 }

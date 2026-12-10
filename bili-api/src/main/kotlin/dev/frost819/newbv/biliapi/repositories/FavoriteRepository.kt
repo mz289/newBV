@@ -11,6 +11,131 @@ import dev.frost819.newbv.biliapi.http.BiliHttpApi
 class FavoriteRepository(
     private val authRepository: AuthRepository,
 ) {
+    private fun requireCsrf(): String =
+        authRepository.biliJct?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("bili_jct is empty")
+
+    private fun requireAccessToken(): String =
+        authRepository.accessToken?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("access_token is empty")
+
+    // region 收藏夹管理（新建 / 编辑 / 删除 / 清理失效 / 置顶）
+
+    /**
+     * 获取收藏夹完整信息（含简介、隐私位）。
+     *
+     * 收藏夹列表接口不下发简介，编辑前用本接口回填，避免保存时把已有简介覆盖成空。
+     */
+    suspend fun getFolderInfo(
+        mediaId: Long,
+        preferApiType: ApiType,
+    ): FavoriteFolderMetadata {
+        val data =
+            BiliHttpApi
+                .getFavoriteFolderInfo(
+                    mediaId = mediaId,
+                    accessKey = authRepository.accessToken.takeIf { preferApiType == ApiType.App },
+                ).getResponseData()
+        return FavoriteFolderMetadata.fromHttpFavoriteFolderInfo(data.info)
+    }
+
+    /**
+     * 新建收藏夹。
+     *
+     * @param title 标题（必填）
+     * @param intro 简介
+     * @param isPrivate 是否私密（false 公开）
+     */
+    suspend fun createFolder(
+        title: String,
+        intro: String,
+        isPrivate: Boolean,
+        preferApiType: ApiType,
+    ) {
+        val privacy = if (isPrivate) 1 else 0
+        val (success, message) =
+            when (authRepository.effectiveApiType(preferApiType, "favorite-folder")) {
+                ApiType.Web ->
+                    BiliHttpApi.addFavoriteFolder(title, intro, privacy, csrf = requireCsrf())
+
+                ApiType.App ->
+                    BiliHttpApi.addFavoriteFolder(title, intro, privacy, accessKey = requireAccessToken())
+            }
+        if (!success) throw Exception("新建收藏夹失败：$message")
+    }
+
+    /**
+     * 编辑收藏夹（标题 / 简介 / 隐私）。
+     *
+     * 仅能编辑自己创建的收藏夹；[intro] 为空时服务端会清空简介。
+     */
+    suspend fun editFolder(
+        mediaId: Long,
+        title: String,
+        intro: String,
+        isPrivate: Boolean,
+        preferApiType: ApiType,
+    ) {
+        val privacy = if (isPrivate) 1 else 0
+        val (success, message) =
+            when (authRepository.effectiveApiType(preferApiType, "favorite-folder")) {
+                ApiType.Web ->
+                    BiliHttpApi.editFavoriteFolder(mediaId, title, intro, privacy, csrf = requireCsrf())
+
+                ApiType.App ->
+                    BiliHttpApi.editFavoriteFolder(
+                        mediaId,
+                        title,
+                        intro,
+                        privacy,
+                        accessKey = requireAccessToken(),
+                    )
+            }
+        if (!success) throw Exception("编辑收藏夹失败：$message")
+    }
+
+    /** 删除收藏夹（可批量；默认收藏夹不可删除）。 */
+    suspend fun deleteFolders(
+        mediaIds: List<Long>,
+        preferApiType: ApiType,
+    ) {
+        if (mediaIds.isEmpty()) return
+        val (success, message) =
+            when (authRepository.effectiveApiType(preferApiType, "favorite-folder")) {
+                ApiType.Web -> BiliHttpApi.delFavoriteFolders(mediaIds, csrf = requireCsrf())
+                ApiType.App -> BiliHttpApi.delFavoriteFolders(mediaIds, accessKey = requireAccessToken())
+            }
+        if (!success) throw Exception("删除收藏夹失败：$message")
+    }
+
+    /** 清理收藏夹内的失效内容（已删除/下架稿件）。 */
+    suspend fun cleanFolderInvalidResources(
+        mediaId: Long,
+        preferApiType: ApiType,
+    ) {
+        val (success, message) =
+            when (authRepository.effectiveApiType(preferApiType, "favorite-folder")) {
+                ApiType.Web -> BiliHttpApi.cleanFavoriteFolder(mediaId, csrf = requireCsrf())
+                ApiType.App -> BiliHttpApi.cleanFavoriteFolder(mediaId, accessKey = requireAccessToken())
+            }
+        if (!success) throw Exception("清理失效内容失败：$message")
+    }
+
+    /** 置顶收藏夹（仅自己创建的收藏夹）。 */
+    suspend fun topFolder(
+        mediaId: Long,
+        preferApiType: ApiType,
+    ) {
+        val (success, message) =
+            when (authRepository.effectiveApiType(preferApiType, "favorite-folder")) {
+                ApiType.Web -> BiliHttpApi.topFavoriteFolder(mediaId, csrf = requireCsrf())
+                ApiType.App -> BiliHttpApi.topFavoriteFolder(mediaId, accessKey = requireAccessToken())
+            }
+        if (!success) throw Exception("置顶收藏夹失败：$message")
+    }
+
+    // endregion
+
     suspend fun checkVideoFavoured(
         aid: Long,
         preferApiType: ApiType,

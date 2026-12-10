@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.ui.screen.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -20,6 +21,7 @@ import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalContentSettled
 import dev.frost819.newbv.app.ui.component.LocalPageActive
 import dev.frost819.newbv.app.ui.component.SKELETON_FIRST_SCREEN_COUNT
+import dev.frost819.newbv.app.ui.component.SelectionOverlay
 import dev.frost819.newbv.app.ui.component.SkeletonVideoCard
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
@@ -57,6 +59,16 @@ fun <T> VideoFeedGrid(
     focusSaver: FocusSaver,
     emptyText: String? = null,
     modifier: Modifier = Modifier,
+    /** 多选模式：卡片点击切换选中、动作菜单禁用。 */
+    selectionMode: Boolean = false,
+    /** 已选条目 key 集合（仅在 [selectionMode] 下生效）。 */
+    selectedKeys: Set<String> = emptySet(),
+    /** 条目 → 选中 key（aid/oid 或业务复合 key）。 */
+    itemKey: (T) -> String = { "" },
+    /** 多选模式下点击卡片回调。 */
+    onToggleSelect: (T) -> Unit = {},
+    /** 网格首个全宽行插槽（批量操作栏等），仅在列表非空时渲染。 */
+    header: (@Composable () -> Unit)? = null,
 ) {
     if (emptyText != null && items.isEmpty() && !isLoading && !isError) {
         EmptyTip(text = emptyText, modifier = modifier)
@@ -96,27 +108,58 @@ fun <T> VideoFeedGrid(
             items(SKELETON_FIRST_SCREEN_COUNT) { SkeletonVideoCard() }
         }
 
+        if (header != null && items.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                header()
+            }
+        }
+
         itemsIndexed(
             items = items,
             key = { index, _ -> index },
         ) { index, item ->
             val cardData =
                 remember(item) { toCardData(item) }
-            SmallVideoCard(
-                modifier = Modifier.focusSaverItem(focusSaver, "${keyPrefix}_$index"),
-                data = cardData,
-                onClick = {
-                    navController.navigateFromVideoCard(cardData)
-                },
-                onGoToDetailPage = {
-                    navController.navigateFromVideoCard(cardData, forceDetail = true)
-                },
-                onGoToUpPage =
-                    cardData.upMid?.let { mid ->
-                        { navController.navigate(UserSpaceRoute(mid = mid, name = cardData.upName)) }
+            val selected = selectionMode && itemKey(item) in selectedKeys
+            Box {
+                SmallVideoCard(
+                    modifier = Modifier.focusSaverItem(focusSaver, "${keyPrefix}_$index"),
+                    data = cardData,
+                    onClick = {
+                        if (selectionMode) {
+                            onToggleSelect(item)
+                        } else {
+                            navController.navigateFromVideoCard(cardData)
+                        }
                     },
-                onAddWatchLater = { watchLaterViewModel.addToView(aid = cardData.avid) },
-            )
+                    onGoToDetailPage =
+                        if (selectionMode) {
+                            null
+                        } else {
+                            { navController.navigateFromVideoCard(cardData, forceDetail = true) }
+                        },
+                    onGoToUpPage =
+                        if (selectionMode) {
+                            null
+                        } else {
+                            cardData.upMid?.let { mid ->
+                                { navController.navigate(UserSpaceRoute(mid = mid, name = cardData.upName)) }
+                            }
+                        },
+                    onAddWatchLater =
+                        if (selectionMode) {
+                            null
+                        } else {
+                            { watchLaterViewModel.addToView(aid = cardData.avid) }
+                        },
+                )
+                if (selectionMode) {
+                    SelectionOverlay(
+                        selected = selected,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            }
         }
 
         if (items.isNotEmpty() || !isLoading) {

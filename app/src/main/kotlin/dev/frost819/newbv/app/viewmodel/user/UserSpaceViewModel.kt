@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.viewmodel.common.LOAD_TIMEOUT_MS
 import dev.frost819.newbv.app.viewmodel.common.rethrowUnlessTimeout
+import dev.frost819.newbv.biliapi.entity.user.DynamicVideo
 import dev.frost819.newbv.biliapi.entity.user.SpaceCollectionPage
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideo
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoOrder
@@ -16,6 +17,8 @@ import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.core.log.Loggers
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +43,7 @@ enum class UserSpaceSection(
     Seasons("合集"),
     Series("系列"),
     Fav("收藏"),
+    Dynamics("动态"),
 }
 
 /**
@@ -57,6 +61,8 @@ data class UserSpaceUiState(
     val videos: List<SpaceVideo> = emptyList(),
     val collections: List<UpCollection> = emptyList(),
     val favFolders: List<UserFavFolder> = emptyList(),
+    /** UP 主动态视频（仅视频稿，[UserSpaceSection.Dynamics] 栏目）。 */
+    val dynamics: List<DynamicVideo> = emptyList(),
     val section: UserSpaceSection = UserSpaceSection.Videos,
     /** 投稿排序（仅 [UserSpaceSection.Videos] 生效）。 */
     val order: SpaceVideoOrder = SpaceVideoOrder.PubDate,
@@ -107,6 +113,7 @@ class UserSpaceViewModel
         private var videoPage = SpaceVideoPage()
         private var collectionPage = SpaceCollectionPage()
         private var favPage = SpaceCollectionPage()
+        private var dynamicOffset: String = ""
 
         /**
          * 初始化：设置用户信息（由路由传入），按当前栏目加载内容。
@@ -136,6 +143,7 @@ class UserSpaceViewModel
                         videos = if (sameMid) it.videos else emptyList(),
                         collections = if (sameMid) it.collections else emptyList(),
                         favFolders = if (sameMid) it.favFolders else emptyList(),
+                        dynamics = if (sameMid) it.dynamics else emptyList(),
                         stats = if (sameMid) it.stats else null,
                         loading = false,
                         hasMore = true,
@@ -186,11 +194,13 @@ class UserSpaceViewModel
                     videos = emptyList(),
                     collections = emptyList(),
                     favFolders = emptyList(),
+                    dynamics = emptyList(),
                     loading = false,
                     hasMore = true,
                     error = false,
                 )
             }
+            dynamicOffset = ""
             loadContent(mid)
         }
 
@@ -234,10 +244,12 @@ class UserSpaceViewModel
                     videos = emptyList(),
                     collections = emptyList(),
                     favFolders = emptyList(),
+                    dynamics = emptyList(),
                     hasMore = true,
                     error = false,
                 )
             }
+            dynamicOffset = ""
             loadContent(mid)
         }
 
@@ -247,6 +259,7 @@ class UserSpaceViewModel
                 UserSpaceSection.Videos -> state.videos.isNotEmpty()
                 UserSpaceSection.Seasons, UserSpaceSection.Series -> state.collections.isNotEmpty()
                 UserSpaceSection.Fav -> state.favFolders.isNotEmpty()
+                UserSpaceSection.Dynamics -> state.dynamics.isNotEmpty()
             }
         }
 
@@ -255,6 +268,47 @@ class UserSpaceViewModel
                 UserSpaceSection.Videos -> loadVideos(mid)
                 UserSpaceSection.Seasons, UserSpaceSection.Series -> loadCollections(mid)
                 UserSpaceSection.Fav -> loadFavFolders(mid)
+                UserSpaceSection.Dynamics -> loadDynamics(mid)
+            }
+        }
+
+        /**
+         * 拉取 UP 主动态下一页（全类型）。
+         *
+         * Web 通道 `/x/polymer/web-dynamic/v1/feed/space`，App 通道 gRPC `DynSpace`；
+         * 空列表时按「TA 还没有动态」展示。
+         *
+         * @param mid 空间主人 mid
+         */
+        fun loadDynamics(mid: Long) {
+            if (_uiState.value.loading || !_uiState.value.hasMore) return
+            val offset = dynamicOffset
+            _uiState.update { it.copy(loading = true, error = false) }
+            viewModelScope.launch {
+                runCatching {
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        userRepository.getUserDynamics(
+                            hostMid = mid,
+                            offset = offset,
+                            preferApiType = Prefs.apiType,
+                        )
+                    }
+                }.onSuccess { data ->
+                    dynamicOffset = data.offset
+                    _uiState.update {
+                        it.copy(
+                            dynamics = it.dynamics + data.videos,
+                            hasMore = data.hasMore,
+                            loading = false,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) {
+                        throw error
+                    }
+                    logger.error(error) { "Failed to load user dynamics" }
+                    _uiState.update { it.copy(loading = false, error = true) }
+                }
             }
         }
 

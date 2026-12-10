@@ -7,6 +7,8 @@ import dev.frost819.newbv.biliapi.entity.home.RecommendData
 import dev.frost819.newbv.biliapi.entity.home.RecommendPage
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoData
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
+import dev.frost819.newbv.biliapi.entity.rank.RankVideoData
+import dev.frost819.newbv.biliapi.entity.rank.toRankVideos
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 
@@ -74,6 +76,21 @@ class RecommendVideoRepository(
                 )
             }
         }
+
+    /**
+     * 获取全站/分区排行榜。
+     *
+     * 排行榜 Web 端点免登录且不区分账号，App 通道没有对应的已接入 RPC，
+     * 因此两种 [ApiType] 都走同一 HTTP 端点；单次返回全量（最多 100 条，无分页）。
+     *
+     * @param rid 分区 tid，0 为全站
+     */
+    suspend fun getRankingVideos(
+        rid: Int,
+    ): RankVideoData {
+        val data = BiliHttpApi.getRankingVideos(rid = rid).getResponseData()
+        return RankVideoData(note = data.note, list = data.list.toRankVideos())
+    }
 
     suspend fun getRecommendVideos(
         page: RecommendPage = RecommendPage(),

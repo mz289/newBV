@@ -188,6 +188,7 @@ enum class HomeTopNavItem(
     Dynamics(0),
     Recommend(1),
     Popular(2),
+    Ranking(3),
     ;
 
     companion object {

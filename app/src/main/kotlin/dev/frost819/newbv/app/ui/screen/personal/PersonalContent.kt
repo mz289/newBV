@@ -1,12 +1,16 @@
 package dev.frost819.newbv.app.ui.screen.personal
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.TabbedContent
 import dev.frost819.newbv.app.ui.component.settings.displayName
+import dev.frost819.newbv.app.util.ToastUtils
+import dev.frost819.newbv.app.viewmodel.personal.PersonalUiEffect
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
 import dev.frost819.newbv.data.datastore.PersonalTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
@@ -28,6 +32,17 @@ fun PersonalContent(
     focusSaver: FocusSaver,
     viewModel: PersonalViewModel = hiltViewModel(),
 ) {
+    // 个人页所有子 Tab 共用一套一次性提示：在这里统一收集，子页面不再各自收集
+    // （TabbedContent 会同时保留两个页面，多处收集会导致 Toast 重复弹出）
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.effect.collect { effect ->
+            if (effect is PersonalUiEffect.ShowToast) {
+                ToastUtils.show(context, effect.message)
+            }
+        }
+    }
+
     TabbedContent(
         navFocusRequester = navFocusRequester,
         tabs = PersonalTopNavItem.entries.toList(),

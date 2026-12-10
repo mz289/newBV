@@ -84,6 +84,7 @@ val HomeTopNavItem.displayName: String
             HomeTopNavItem.Dynamics -> "动态"
             HomeTopNavItem.Recommend -> "推荐"
             HomeTopNavItem.Popular -> "热门"
+            HomeTopNavItem.Ranking -> "排行"
         }
 
 /** 个人页 Tab 显示名称。 */

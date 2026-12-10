@@ -27,6 +27,9 @@ enum class FavoriteItemType(
  * @param title 收藏夹标题
  * @param cover 收藏夹封面图片url
  * @param mediaCount 收藏夹内容数量
+ * @param intro 收藏夹简介
+ * @param isPrivate 是否私密收藏夹
+ * @param isDefault 是否默认收藏夹（默认夹不可删除/置顶）
  */
 data class FavoriteFolderMetadata(
     val id: Long,
@@ -36,6 +39,12 @@ data class FavoriteFolderMetadata(
     val cover: String?,
     var videoInThisFav: Boolean,
     val mediaCount: Int,
+    /** 收藏夹简介（管理操作回填用；列表接口不下发时为空串）。 */
+    val intro: String = "",
+    /** 是否私密收藏夹（`attr` 第 0 位：1 私有 / 0 公开）。 */
+    val isPrivate: Boolean = false,
+    /** 是否默认收藏夹（`attr` 第 1 位：0 默认收藏夹 / 1 其他）。默认收藏夹不可删除/置顶。 */
+    val isDefault: Boolean = true,
 ) {
     companion object {
         fun fromHttpFavoriteFolderInfo(
@@ -49,6 +58,9 @@ data class FavoriteFolderMetadata(
                 cover = httpFavoriteFolderInfo.cover,
                 videoInThisFav = httpFavoriteFolderInfo.favState == 1,
                 mediaCount = httpFavoriteFolderInfo.mediaCount,
+                intro = httpFavoriteFolderInfo.intro,
+                isPrivate = httpFavoriteFolderInfo.attr and 0x01 == 0x01,
+                isDefault = httpFavoriteFolderInfo.attr and 0x02 == 0,
             )
 
         fun fromHttpUserFavoriteFolder(
@@ -62,6 +74,8 @@ data class FavoriteFolderMetadata(
                 cover = null,
                 videoInThisFav = httpUserFavoriteFoldersData.favState == 1,
                 mediaCount = httpUserFavoriteFoldersData.mediaCount,
+                isPrivate = httpUserFavoriteFoldersData.attr and 0x01 == 0x01,
+                isDefault = httpUserFavoriteFoldersData.attr and 0x02 == 0,
             )
     }
 }

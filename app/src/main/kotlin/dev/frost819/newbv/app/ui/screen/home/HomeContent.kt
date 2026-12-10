@@ -14,7 +14,7 @@ import dev.frost819.newbv.data.datastore.HomeTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
 
 /**
- * 首页内容（TopNav + 3 个子 Tab）。
+ * 首页内容（TopNav + 4 个子 Tab：动态/推荐/热门/排行）。
  *
  * 顶部 Tab 按首选项排序，Tab 切换使用横向滑动动画；动态页首次切入时懒加载。
  *
@@ -41,6 +41,10 @@ fun HomeContent(
             if (tab == HomeTopNavItem.Dynamics && uiState.dynamicItems.isEmpty()) {
                 viewModel.loadDynamic()
             }
+            // 排行榜不随账号变化：列表为空（首次进入 / 切换账号后未清空）时懒加载
+            if (tab == HomeTopNavItem.Ranking && uiState.rankItems.isEmpty()) {
+                viewModel.loadRanking()
+            }
         },
         onRefresh = viewModel::refresh,
     ) { tab ->
@@ -59,6 +63,12 @@ fun HomeContent(
                 )
             HomeTopNavItem.Dynamics ->
                 DynamicsScreen(
+                    viewModel = viewModel,
+                    navController = navController,
+                    focusSaver = focusSaver,
+                )
+            HomeTopNavItem.Ranking ->
+                RankingScreen(
                     viewModel = viewModel,
                     navController = navController,
                     focusSaver = focusSaver,

@@ -48,6 +48,65 @@ class RecommendVideoRepositoryUnitTest {
     }
 
     // ------------------------------------------------------------------
+    // getRankingVideos
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `getRankingVideos passes rid and maps rank by index for both api types`() =
+        runTest {
+            val rankingData =
+                dev.frost819.newbv.biliapi.http.entity.video.RankingVideoData(
+                    note = "动态更新",
+                    list =
+                        listOf(
+                            dev.frost819.newbv.biliapi.http.entity.video.RankingVideo(
+                                aid = 11L,
+                                bvid = "BV11",
+                                title = "第一名",
+                                pic = "http://cover/11",
+                                duration = 61,
+                                pubdate = 1700000000L,
+                                owner =
+                                    dev.frost819.newbv.biliapi.http.entity.video.RankingVideoData
+                                        .RankingOwner(mid = 7L, name = "up-7"),
+                                stat =
+                                    dev.frost819.newbv.biliapi.http.entity.video.RankingVideoData
+                                        .RankingStat(view = 100, danmaku = 5),
+                            ),
+                            dev.frost819.newbv.biliapi.http.entity.video.RankingVideo(
+                                aid = 12L,
+                                bvid = "BV12",
+                                title = "第二名",
+                            ),
+                        ),
+                )
+            coEvery { BiliHttpApi.getRankingVideos(any(), any()) } returns
+                BiliResponse(code = 0, message = "", data = rankingData)
+
+            val web = repository.getRankingVideos(rid = 1)
+            val app = repository.getRankingVideos(rid = 0)
+
+            // 两种 ApiType 都走同一 HTTP 端点（排行榜不区分账号）
+            coVerify(exactly = 1) { BiliHttpApi.getRankingVideos(eq(1), eq("all")) }
+            coVerify(exactly = 1) { BiliHttpApi.getRankingVideos(eq(0), eq("all")) }
+
+            assertThat(web.note).isEqualTo("动态更新")
+            assertThat(web.list).hasSize(2)
+            assertThat(web.list[0].rank).isEqualTo(1)
+            assertThat(web.list[0].item.aid).isEqualTo(11L)
+            assertThat(web.list[0].item.bvid).isEqualTo("BV11")
+            assertThat(web.list[0].item.author).isEqualTo("up-7")
+            assertThat(web.list[0].item.authorMid).isEqualTo(7L)
+            assertThat(web.list[0].item.play).isEqualTo(100)
+            assertThat(web.list[0].item.danmaku).isEqualTo(5)
+            assertThat(web.list[0].item.duration).isEqualTo(61)
+            assertThat(web.list[0].item.pubTime).isNotNull()
+            assertThat(web.list[1].rank).isEqualTo(2)
+            assertThat(web.list[1].item.authorMid).isNull()
+            assertThat(app.list).hasSize(2)
+        }
+
+    // ------------------------------------------------------------------
     // getPopularVideos (Web)
     // ------------------------------------------------------------------
 

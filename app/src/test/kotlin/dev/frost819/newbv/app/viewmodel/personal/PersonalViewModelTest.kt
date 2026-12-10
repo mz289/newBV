@@ -892,4 +892,252 @@ class PersonalViewModelTest {
 
             coVerify(exactly = 2) { toViewRepo.getToView(any(), any()) }
         }
+
+    // region 多选与收藏夹管理
+
+    @Test
+    fun `toggleToViewSelectionMode enters and clears selection`() =
+        runTest(testDispatcher) {
+            coEvery { toViewRepo.getToView(any(), any()) } returns
+                fakeToViewData(listOf(fakeToViewItem(1), fakeToViewItem(2)))
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleToViewSelectionMode()
+            vm.toggleToViewSelected(1)
+            vm.toggleToViewSelected(2)
+
+            assertThat(vm.uiState.value.toViewSelectionMode).isTrue()
+            assertThat(vm.uiState.value.toViewSelectedAids).containsExactly(1L, 2L)
+
+            vm.toggleToViewSelectionMode()
+
+            assertThat(vm.uiState.value.toViewSelectionMode).isFalse()
+            assertThat(vm.uiState.value.toViewSelectedAids).isEmpty()
+        }
+
+    @Test
+    fun `deleteSelectedToView removes selected items and exits mode when empty`() =
+        runTest(testDispatcher) {
+            coEvery { toViewRepo.getToView(any(), any()) } returns
+                fakeToViewData(listOf(fakeToViewItem(1), fakeToViewItem(2)))
+            coEvery { toViewRepo.delToViewBatch(any(), any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleToViewSelectionMode()
+            vm.toggleToViewSelected(1)
+            vm.toggleToViewSelected(2)
+            vm.deleteSelectedToView()
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.toViewItems).isEmpty()
+            assertThat(vm.uiState.value.toViewSelectionMode).isFalse()
+            assertThat(vm.uiState.value.toViewBusy).isFalse()
+            coVerify(exactly = 1) { toViewRepo.delToViewBatch(eq(listOf(1L, 2L)), any()) }
+        }
+
+    @Test
+    fun `deleteSelectedToView keeps items on failure`() =
+        runTest(testDispatcher) {
+            coEvery { toViewRepo.getToView(any(), any()) } returns
+                fakeToViewData(listOf(fakeToViewItem(1)))
+            coEvery { toViewRepo.delToViewBatch(any(), any()) } throws RuntimeException("network")
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleToViewSelectionMode()
+            vm.toggleToViewSelected(1)
+            vm.deleteSelectedToView()
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.toViewItems).hasSize(1)
+            assertThat(vm.uiState.value.toViewSelectedAids).containsExactly(1L)
+            assertThat(vm.uiState.value.toViewBusy).isFalse()
+        }
+
+    @Test
+    fun `clearToView clears list and exits selection mode`() =
+        runTest(testDispatcher) {
+            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(listOf(fakeToViewItem(1)))
+            coEvery { toViewRepo.clearToView(any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleToViewSelectionMode()
+            vm.clearToView()
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.toViewItems).isEmpty()
+            assertThat(vm.uiState.value.toViewSelectionMode).isFalse()
+            coVerify(exactly = 1) { toViewRepo.clearToView(any()) }
+        }
+
+    @Test
+    fun `deleteSelectedHistory removes selected items and keeps selection mode with remaining`() =
+        runTest(testDispatcher) {
+            coEvery { historyRepo.getHistories(any(), any()) } returns
+                fakeHistoryData(listOf(fakeHistoryItem(10), fakeHistoryItem(11)), cursor = 123)
+            coEvery { historyRepo.deleteHistory(any(), any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleHistorySelectionMode()
+            vm.toggleHistorySelected(vm.uiState.value.historyItems[0])
+            vm.deleteSelectedHistory()
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.historyItems.map { it.oid }).containsExactly(11L)
+            assertThat(vm.uiState.value.historySelectionMode).isTrue()
+            assertThat(vm.uiState.value.historySelectedKeys).isEmpty()
+            coVerify(exactly = 1) { historyRepo.deleteHistory(any(), any()) }
+        }
+
+    @Test
+    fun `clearHistory clears list and exits selection mode`() =
+        runTest(testDispatcher) {
+            coEvery { historyRepo.getHistories(any(), any()) } returns
+                fakeHistoryData(listOf(fakeHistoryItem(10)), cursor = 123)
+            coEvery { historyRepo.clearHistory(any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleHistorySelectionMode()
+            vm.clearHistory()
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.historyItems).isEmpty()
+            assertThat(vm.uiState.value.historySelectionMode).isFalse()
+            coVerify(exactly = 1) { historyRepo.clearHistory(any()) }
+        }
+
+    @Test
+    fun `showCreateFavoriteFolderDialog and confirm create folder and close dialog`() =
+        runTest(testDispatcher) {
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(fakeFolder(1))
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(emptyList(), hasMore = false)
+            coEvery { favoriteRepo.createFolder(any(), any(), any(), any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.showCreateFavoriteFolderDialog()
+            assertThat(vm.uiState.value.favoriteFolderDialog).isEqualTo(FavoriteFolderDialogState.Create)
+
+            vm.confirmFavoriteFolderDialog("新夹", "简介", isPrivate = true)
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.favoriteFolderDialog).isNull()
+            assertThat(vm.uiState.value.favoriteFolderBusy).isFalse()
+            coVerify(exactly = 1) {
+                favoriteRepo.createFolder(eq("新夹"), eq("简介"), eq(true), any())
+            }
+        }
+
+    @Test
+    fun `showEditFavoriteFolderDialog loads full info before save`() =
+        runTest(testDispatcher) {
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(fakeFolder(1))
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(emptyList(), hasMore = false)
+            coEvery { favoriteRepo.getFolderInfo(any(), any()) } returns
+                fakeFolder(1).copy(intro = "旧简介", isPrivate = true)
+            coEvery { favoriteRepo.editFolder(any(), any(), any(), any(), any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.showEditFavoriteFolderDialog(fakeFolder(1))
+            advanceUntilIdle()
+
+            val dialog = vm.uiState.value.favoriteFolderDialog as FavoriteFolderDialogState.Edit
+            assertThat(dialog.loadingInfo).isFalse()
+            assertThat(dialog.folder.intro).isEqualTo("旧简介")
+            assertThat(dialog.folder.isPrivate).isTrue()
+
+            vm.confirmFavoriteFolderDialog("新标题", "新简介", isPrivate = false)
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.favoriteFolderDialog).isNull()
+            coVerify(exactly = 1) {
+                favoriteRepo.editFolder(eq(1L), eq("新标题"), eq("新简介"), eq(false), any())
+            }
+        }
+
+    @Test
+    fun `edit favorite folder failure keeps dialog open with error`() =
+        runTest(testDispatcher) {
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(fakeFolder(1))
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(emptyList(), hasMore = false)
+            coEvery { favoriteRepo.getFolderInfo(any(), any()) } returns fakeFolder(1)
+            coEvery { favoriteRepo.editFolder(any(), any(), any(), any(), any()) } throws
+                RuntimeException("title too long")
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.showEditFavoriteFolderDialog(fakeFolder(1))
+            advanceUntilIdle()
+            vm.confirmFavoriteFolderDialog("新标题", "", isPrivate = false)
+            advanceUntilIdle()
+
+            assertThat(vm.uiState.value.favoriteFolderDialog).isInstanceOf(FavoriteFolderDialogState.Edit::class.java)
+            assertThat(vm.uiState.value.favoriteFolderError).isEqualTo("title too long")
+            assertThat(vm.uiState.value.favoriteFolderBusy).isFalse()
+        }
+
+    @Test
+    fun `deleteFavoriteFolder calls repository and reloads folders`() =
+        runTest(testDispatcher) {
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(fakeFolder(1), fakeFolder(2))
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(emptyList(), hasMore = false)
+            coEvery { favoriteRepo.deleteFolders(any(), any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.deleteFavoriteFolder(fakeFolder(1))
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { favoriteRepo.deleteFolders(eq(listOf(1L)), any()) }
+            assertThat(vm.uiState.value.favoriteFolderBusy).isFalse()
+        }
+
+    @Test
+    fun `topFavoriteFolder keeps current folder after reload`() =
+        runTest(testDispatcher) {
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(fakeFolder(2), fakeFolder(1))
+            coEvery { favoriteRepo.getFavoriteFolderData(any(), any(), any(), any(), any()) } returns
+                fakeFavoriteFolderData(emptyList(), hasMore = false)
+            coEvery { favoriteRepo.topFolder(any(), any()) } returns Unit
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+            vm.loadFavoriteItems(folderId = 1, forceRefresh = true)
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.currentFolderId).isEqualTo(1L)
+
+            vm.topFavoriteFolder(fakeFolder(1))
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { favoriteRepo.topFolder(eq(1L), any()) }
+            // 列表顺序变为 [2, 1]，仍停留在原来的 1 号收藏夹
+            assertThat(vm.uiState.value.currentFolderId).isEqualTo(1L)
+        }
+
+    // endregion
 }

@@ -58,6 +58,36 @@ class ToViewRepository(
         if (!success) throw Exception("添加到稍后再看失败：$message")
     }
 
+    /**
+     * 批量删除稍后再看。
+     *
+     * @param aids 稿件 avid 列表（空列表直接忽略，不发请求）
+     */
+    suspend fun delToViewBatch(
+        aids: List<Long>,
+        preferApiType: ApiType,
+    ) {
+        if (aids.isEmpty()) return
+        val (success, message) =
+            when (authRepository.effectiveApiType(preferApiType, "to-view")) {
+                ApiType.Web -> BiliHttpApi.delToViewBatch(aids = aids, csrf = requireCsrf())
+                ApiType.App -> BiliHttpApi.delToViewBatch(aids = aids, accessKey = requireAccessToken())
+            }
+        if (!success) throw Exception("批量删除稍后再看失败：$message")
+    }
+
+    /** 清空稍后再看列表。 */
+    suspend fun clearToView(
+        preferApiType: ApiType,
+    ) {
+        val (success, message) =
+            when (authRepository.effectiveApiType(preferApiType, "to-view")) {
+                ApiType.Web -> BiliHttpApi.clearToView(csrf = requireCsrf())
+                ApiType.App -> BiliHttpApi.clearToView(accessKey = requireAccessToken())
+            }
+        if (!success) throw Exception("清空稍后再看失败：$message")
+    }
+
     suspend fun delToView(
         aid: Long,
         viewed: Boolean = false,

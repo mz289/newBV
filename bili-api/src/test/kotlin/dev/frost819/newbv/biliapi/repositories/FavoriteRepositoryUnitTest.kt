@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * [FavoriteRepository] 的单元测试。
@@ -221,6 +222,176 @@ class FavoriteRepositoryUnitTest {
             assertThat(result.info.videoInThisFav).isTrue()
             assertThat(result.medias).hasSize(2)
             assertThat(result.hasMore).isTrue()
+        }
+
+    // ------------------------------------------------------------------
+    // 收藏夹管理（getFolderInfo / createFolder / editFolder / deleteFolders / clean / top）
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `getFolderInfo maps intro and attr bits`() =
+        runTest {
+            val info =
+                favoriteFolderInfo(favState = 0, mediaCount = 3)
+                    .copy(attr = 0x01 or 0x02, intro = "夹简介")
+            coEvery { BiliHttpApi.getFavoriteFolderInfo(any(), any()) } returns
+                BiliResponse(
+                    code = 0,
+                    message = "",
+                    data = FavoriteFolderInfoListData(info = info, medias = emptyList(), hasMore = false),
+                )
+
+            val result = repository.getFolderInfo(MEDIA_ID, preferApiType = ApiType.Web)
+
+            assertThat(result.id).isEqualTo(info.id)
+            assertThat(result.intro).isEqualTo("夹简介")
+            assertThat(result.isPrivate).isTrue()
+            assertThat(result.isDefault).isFalse()
+            coVerify(exactly = 1) { BiliHttpApi.getFavoriteFolderInfo(eq(MEDIA_ID), isNull()) }
+        }
+
+    @Test
+    fun `getFolderInfo maps default public folder`() =
+        runTest {
+            val info = favoriteFolderInfo(favState = 0, mediaCount = 0).copy(attr = 0)
+            coEvery { BiliHttpApi.getFavoriteFolderInfo(any(), any()) } returns
+                BiliResponse(
+                    code = 0,
+                    message = "",
+                    data = FavoriteFolderInfoListData(info = info, medias = emptyList(), hasMore = false),
+                )
+
+            val result = repository.getFolderInfo(MEDIA_ID, preferApiType = ApiType.Web)
+
+            assertThat(result.isPrivate).isFalse()
+            assertThat(result.isDefault).isTrue()
+        }
+
+    @Test
+    fun `createFolder Web passes title intro privacy and csrf`() =
+        runTest {
+            coEvery { BiliHttpApi.addFavoriteFolder(any(), any(), any(), any(), any()) } returns Pair(true, "")
+
+            repository.createFolder("新夹", "简介", isPrivate = true, preferApiType = ApiType.Web)
+
+            coVerify(exactly = 1) {
+                BiliHttpApi.addFavoriteFolder(eq("新夹"), eq("简介"), eq(1), eq(BILI_JCT), isNull())
+            }
+        }
+
+    @Test
+    fun `createFolder App passes accessKey`() =
+        runTest {
+            coEvery { BiliHttpApi.addFavoriteFolder(any(), any(), any(), any(), any()) } returns Pair(true, "")
+
+            repository.createFolder("新夹", "", isPrivate = false, preferApiType = ApiType.App)
+
+            coVerify(exactly = 1) {
+                BiliHttpApi.addFavoriteFolder(eq("新夹"), eq(""), eq(0), isNull(), eq(ACCESS_TOKEN))
+            }
+        }
+
+    @Test
+    fun `createFolder throws when API returns failure`() =
+        runTest {
+            coEvery { BiliHttpApi.addFavoriteFolder(any(), any(), any(), any(), any()) } returns
+                Pair(false, "title too long")
+
+            val error =
+                assertThrows<Exception> {
+                    repository.createFolder("新夹", "", isPrivate = false, preferApiType = ApiType.Web)
+                }
+
+            assertThat(error.message).contains("新建收藏夹失败")
+        }
+
+    @Test
+    fun `editFolder Web passes mediaId title intro privacy and csrf`() =
+        runTest {
+            coEvery { BiliHttpApi.editFavoriteFolder(any(), any(), any(), any(), any(), any()) } returns
+                Pair(true, "")
+
+            repository.editFolder(MEDIA_ID, "改名", "新简介", isPrivate = false, preferApiType = ApiType.Web)
+
+            coVerify(exactly = 1) {
+                BiliHttpApi.editFavoriteFolder(
+                    eq(MEDIA_ID),
+                    eq("改名"),
+                    eq("新简介"),
+                    eq(0),
+                    eq(BILI_JCT),
+                    isNull(),
+                )
+            }
+        }
+
+    @Test
+    fun `deleteFolders Web passes joined mediaIds and csrf`() =
+        runTest {
+            coEvery { BiliHttpApi.delFavoriteFolders(any(), any(), any()) } returns Pair(true, "")
+
+            repository.deleteFolders(listOf(1001L, 1002L), preferApiType = ApiType.Web)
+
+            coVerify(exactly = 1) {
+                BiliHttpApi.delFavoriteFolders(eq(listOf(1001L, 1002L)), eq(BILI_JCT), isNull())
+            }
+        }
+
+    @Test
+    fun `deleteFolders skips request when list is empty`() =
+        runTest {
+            repository.deleteFolders(emptyList(), preferApiType = ApiType.Web)
+
+            coVerify(exactly = 0) { BiliHttpApi.delFavoriteFolders(any(), any(), any()) }
+        }
+
+    @Test
+    fun `deleteFolders throws when API returns failure`() =
+        runTest {
+            coEvery { BiliHttpApi.delFavoriteFolders(any(), any(), any()) } returns
+                Pair(false, "default folder")
+
+            val error =
+                assertThrows<Exception> {
+                    repository.deleteFolders(listOf(MEDIA_ID), preferApiType = ApiType.Web)
+                }
+
+            assertThat(error.message).contains("删除收藏夹失败")
+        }
+
+    @Test
+    fun `cleanFolderInvalidResources App passes accessKey`() =
+        runTest {
+            coEvery { BiliHttpApi.cleanFavoriteFolder(any(), any(), any()) } returns Pair(true, "")
+
+            repository.cleanFolderInvalidResources(MEDIA_ID, preferApiType = ApiType.App)
+
+            coVerify(exactly = 1) {
+                BiliHttpApi.cleanFavoriteFolder(eq(MEDIA_ID), isNull(), eq(ACCESS_TOKEN))
+            }
+        }
+
+    @Test
+    fun `topFolder Web passes mediaId and csrf`() =
+        runTest {
+            coEvery { BiliHttpApi.topFavoriteFolder(any(), any(), any()) } returns Pair(true, "")
+
+            repository.topFolder(MEDIA_ID, preferApiType = ApiType.Web)
+
+            coVerify(exactly = 1) {
+                BiliHttpApi.topFavoriteFolder(eq(MEDIA_ID), eq(BILI_JCT), isNull())
+            }
+        }
+
+    @Test
+    fun `topFolder throws when API returns failure`() =
+        runTest {
+            coEvery { BiliHttpApi.topFavoriteFolder(any(), any(), any()) } returns
+                Pair(false, "not owner")
+
+            val error = assertThrows<Exception> { repository.topFolder(MEDIA_ID, preferApiType = ApiType.Web) }
+
+            assertThat(error.message).contains("置顶收藏夹失败")
         }
 
     // ------------------------------------------------------------------

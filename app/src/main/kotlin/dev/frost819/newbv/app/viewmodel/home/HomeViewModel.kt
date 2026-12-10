@@ -8,6 +8,8 @@ import dev.frost819.newbv.app.viewmodel.common.LOAD_TIMEOUT_MS
 import dev.frost819.newbv.app.viewmodel.common.rethrowUnlessTimeout
 import dev.frost819.newbv.biliapi.entity.home.RecommendPage
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
+import dev.frost819.newbv.biliapi.entity.rank.RankRegion
+import dev.frost819.newbv.biliapi.entity.rank.RankVideo
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideo
 import dev.frost819.newbv.biliapi.repositories.RecommendVideoRepository
@@ -45,6 +47,11 @@ data class HomeUiState(
     val dynamicLoading: Boolean = false,
     val dynamicHasMore: Boolean = true,
     val dynamicError: Boolean = false,
+    val rankItems: List<RankVideo> = emptyList(),
+    val rankRegion: RankRegion = RankRegion.All,
+    val rankNote: String = "",
+    val rankLoading: Boolean = false,
+    val rankError: Boolean = false,
     val isLogin: Boolean = false,
     val currentUid: Long = 0L,
 )
@@ -52,7 +59,7 @@ data class HomeUiState(
 /**
  * 首页 ViewModel。
  *
- * 管理推荐、热门、动态三个 Tab 的数据加载、分页、刷新。
+ * 管理推荐、热门、动态、排行四个 Tab 的数据加载、分页、刷新。
  * 使用 [StateFlow] 暴露状态，UI 通过 [uiState] 观察。
  *
  * @property recommendVideoRepository 推荐/热门数据仓库。
@@ -80,12 +87,18 @@ class HomeViewModel
         private var recommendJob: Job? = null
         private var popularJob: Job? = null
         private var dynamicJob: Job? = null
+        private var rankJob: Job? = null
 
         init {
             _uiState.update { it.copy(isLogin = Prefs.isLogin, currentUid = Prefs.uid) }
             loadRecommend()
             loadPopular()
             if (Prefs.isLogin) loadDynamic()
+            // 排行榜不个性化、不随账号变化，仅在该 Tab 首次进入时加载；
+            // 若它被设为首页置顶 Tab，初始进入不会触发 onTabSelected，需在此主动加载
+            if (Prefs.firstHomeTopNavItem == dev.frost819.newbv.data.datastore.HomeTopNavItem.Ranking) {
+                loadRanking()
+            }
 
             viewModelScope.launch {
                 accountRepository.uiState
@@ -301,6 +314,72 @@ class HomeViewModel
             loadDynamic()
         }
 
+        // region Ranking
+
+        /**
+         * 加载当前分区的排行榜。
+         *
+         * 排行榜接口单次返回全量（最多 100 条，无分页）；超过 [LOAD_TIMEOUT_MS] 未返回时标记为加载失败。
+         * 已有加载在进行时忽略重复请求（Tab 重复进入、刷新连点）。
+         */
+        fun loadRanking() {
+            if (rankJob?.isActive == true) return
+            rankJob =
+                viewModelScope.launch {
+                    _uiState.update { it.copy(rankLoading = true, rankError = false) }
+
+                    runCatching {
+                        withTimeout(LOAD_TIMEOUT_MS) {
+                            val data =
+                                recommendVideoRepository.getRankingVideos(
+                                    rid = _uiState.value.rankRegion.rid,
+                                )
+                            currentCoroutineContext().ensureActive()
+                            _uiState.update {
+                                it.copy(rankItems = data.list, rankNote = data.note)
+                            }
+                        }
+                    }.onFailure { error ->
+                        error.rethrowUnlessTimeout()
+                        currentCoroutineContext().ensureActive()
+                        logger.error(error) { "Failed to load ranking videos" }
+                        _uiState.update { it.copy(rankError = true) }
+                    }
+
+                    _uiState.update { it.copy(rankLoading = false) }
+                }
+        }
+
+        /**
+         * 切换排行榜分区并重新加载。
+         *
+         * @param region 目标分区；与当前相同时忽略（Tab 切回、重组重入）。
+         */
+        fun selectRankRegion(region: RankRegion) {
+            if (_uiState.value.rankRegion == region) return
+            rankJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    rankRegion = region,
+                    rankItems = emptyList(),
+                    rankNote = "",
+                    rankError = false,
+                )
+            }
+            loadRanking()
+        }
+
+        /** 清空排行榜数据并重新加载。 */
+        fun refreshRanking() {
+            rankJob?.cancel()
+            _uiState.update {
+                it.copy(rankItems = emptyList(), rankNote = "", rankError = false)
+            }
+            loadRanking()
+        }
+
+        // endregion
+
         /**
          * 刷新指定 Tab 的数据。
          *
@@ -311,6 +390,7 @@ class HomeViewModel
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Recommend -> refreshRecommend()
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Popular -> refreshPopular()
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Dynamics -> refreshDynamic()
+                dev.frost819.newbv.data.datastore.HomeTopNavItem.Ranking -> refreshRanking()
             }
         }
 
@@ -324,6 +404,8 @@ class HomeViewModel
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Recommend -> loadRecommend()
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Popular -> loadPopular()
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Dynamics -> loadDynamic()
+                // 排行榜单次全量返回，无分页，滚动到底不触发加载
+                dev.frost819.newbv.data.datastore.HomeTopNavItem.Ranking -> Unit
             }
         }
 
