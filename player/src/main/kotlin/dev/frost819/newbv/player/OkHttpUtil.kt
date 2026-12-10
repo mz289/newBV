@@ -65,6 +65,7 @@ object OkHttpUtil {
 
         return OkHttpClient
             .Builder()
+            .addInterceptor(BiliMediaRangeInterceptor())
             .sslSocketFactory(
                 sslContext.socketFactory,
                 trustManagerFactory.trustManagers[0] as X509TrustManager,
