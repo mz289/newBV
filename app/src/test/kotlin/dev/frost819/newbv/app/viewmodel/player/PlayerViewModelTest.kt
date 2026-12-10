@@ -112,6 +112,8 @@ class PlayerViewModelTest {
         every { Prefs.enableSoftwareVideoDecoder } returns false
         every { Prefs.autoSelectCdn } returns false
         every { Prefs.sponsorBlockEnabled } returns false
+        every { Prefs.loudnessNormalize } returns false
+        every { Prefs.loudnessNormalize = any() } answers {}
 
         mockPlayer = mockk(relaxed = true)
 
@@ -1724,5 +1726,18 @@ class PlayerViewModelTest {
             assertThat(state.cid).isEqualTo(111L)
             assertThat(state.lastPlayed).isEqualTo(0)
             viewModel.viewModelScope.cancel()
+        }
+
+    // ── 音量均衡 ─────────────────────────────────────────────
+
+    @Test
+    fun `setLoudnessNormalize updates player and state`() =
+        runTest(testDispatcher) {
+            setVideoPlayer(mockPlayer)
+
+            viewModel.setLoudnessNormalize(true)
+
+            verify { mockPlayer.setLoudnessNormalizeEnabled(true) }
+            assertThat(viewModel.uiState.value.loudnessNormalize).isTrue()
         }
 }

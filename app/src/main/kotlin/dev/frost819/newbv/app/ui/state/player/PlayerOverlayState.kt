@@ -17,6 +17,10 @@ data class PlayerOverlayState(
     val subtitleState: SubtitleState = SubtitleState(),
     val subtitleId: Long = -1L,
     val subtitleData: List<SubtitleItem> = emptyList(),
+    /** 副字幕轨道 id（-1 表示未开启副字幕）。 */
+    val secondarySubtitleId: Long = -1L,
+    /** 副字幕条目数据（与 [subtitleData] 独立加载，用于主/副双语同屏）。 */
+    val secondarySubtitleData: List<SubtitleItem> = emptyList(),
     val subtitleList: List<Subtitle> = emptyList(),
     val videoList: List<VideoListItem> = emptyList(),
     val relatedVideos: List<VideoCardData> = emptyList(),

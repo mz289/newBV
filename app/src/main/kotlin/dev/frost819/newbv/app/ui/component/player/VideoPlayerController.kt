@@ -105,6 +105,8 @@ fun VideoPlayerController(
     onPlaySpeedChange: (Float) -> Unit,
     onDanmakuSettingChange: (DanmakuSettingAction) -> Unit,
     onSubtitleChange: (Subtitle) -> Unit,
+    onSecondarySubtitleChange: (Subtitle) -> Unit = {},
+    onLoudnessNormalizeChange: (Boolean) -> Unit = {},
     onSubtitleSettingChange: (SubtitleSettingAction) -> Unit,
     onRelatedVideoClicked: (dev.frost819.newbv.app.ui.component.videocard.VideoCardData) -> Unit,
     onToggleDanmaku: () -> Unit,
@@ -558,7 +560,7 @@ fun VideoPlayerController(
             }
 
             // 字幕
-            if (overlayState.subtitleId != -1L) {
+            if (overlayState.subtitleId != -1L || overlayState.secondarySubtitleId != -1L) {
                 ScopedBottomSubtitle(
                     overlayState = overlayState,
                     seekerState = seekerState,
@@ -695,6 +697,8 @@ fun VideoPlayerController(
                 onMergeModeChange = { onDanmakuSettingChange(DanmakuSettingAction.SetMergeMode(it)) },
                 onBlockLevelChange = { onDanmakuSettingChange(DanmakuSettingAction.SetBlockLevel(it)) },
                 onSubtitleChange = { subtitle -> onSubtitleChange(subtitle) },
+                onSecondarySubtitleChange = { subtitle -> onSecondarySubtitleChange(subtitle) },
+                onLoudnessNormalizeChange = { enabled -> onLoudnessNormalizeChange(enabled) },
                 onSubtitleSizeChange = { onSubtitleSettingChange(SubtitleSettingAction.SetFontSize(it)) },
                 onSubtitleBackgroundOpacityChange = { onSubtitleSettingChange(SubtitleSettingAction.SetOpacity(it)) },
                 onSubtitleBottomPadding = { onSubtitleSettingChange(SubtitleSettingAction.SetBottomPadding(it)) },
@@ -754,6 +758,7 @@ private fun ScopedBottomSubtitle(
 ) {
     BottomSubtitle(
         subtitleData = overlayState.subtitleData,
+        secondarySubtitleData = overlayState.secondarySubtitleData,
         currentTime = seekerState.value.currentTime,
         fontSize =
             androidx.compose.ui.unit.TextUnit(

@@ -85,7 +85,6 @@ private const val PLAYER_ACTION_TIMEOUT_MS = 10_000L
 
 /** 同时观看人数刷新间隔（cid 就绪后周期轮询）。 */
 private const val ONLINE_WATCH_REFRESH_MS = 60_000L
-
 /** PGC 会员专享剧集的试看提示。 */
 private const val PGC_PREVIEW_TIP = "该剧集为大会员专享内容，当前为试看片段，开通大会员后可观看完整剧集"
 
@@ -741,11 +740,14 @@ class PlayerViewModel
                     referer = referer,
                     enableSoftwareVideoDecoder = Prefs.enableSoftwareVideoDecoder,
                     cdnRacingEnabled = Prefs.autoSelectCdn,
+                    loudnessNormalize = Prefs.loudnessNormalize,
                 )
 
             val newPlayer = exoPlayerFactory.create(context.applicationContext, options)
             newPlayer.setPlayerEventListener(videoPlayerListener)
+            newPlayer.setLoudnessNormalizeEnabled(Prefs.loudnessNormalize)
             videoPlayer = newPlayer
+            _uiState.update { it.copy(loudnessNormalize = Prefs.loudnessNormalize) }
 
             val initialSpeed = Prefs.defaultPlaySpeed.speed
             _uiState.update { it.copy(playSpeed = initialSpeed) }
@@ -780,6 +782,19 @@ class PlayerViewModel
         /** 恢复视频播放。 */
         fun resumePlayback() {
             if (videoPlayer?.isPlaying != true) videoPlayer?.start()
+        }
+
+        /**
+         * 切换音量均衡（响度归一）并持久化。
+         *
+         * 运行中即时生效：处理器常驻音频链，仅切换内部透传标志，无需重建播放器。
+         *
+         * @param enabled 是否开启
+         */
+        fun setLoudnessNormalize(enabled: Boolean) {
+            Prefs.loudnessNormalize = enabled
+            videoPlayer?.setLoudnessNormalizeEnabled(enabled)
+            _uiState.update { it.copy(loudnessNormalize = enabled) }
         }
 
         /** 切换当前视频点赞状态，并同步详情页。 */

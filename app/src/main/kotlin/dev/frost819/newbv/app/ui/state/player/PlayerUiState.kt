@@ -59,6 +59,8 @@ data class PlayerUiState(
     val playSpeed: Float = 1f,
     val aspectRatio: VideoAspectRatio = VideoAspectRatio.Default,
     val isLooping: Boolean = false,
+    /** 音量均衡（响度归一）开关，初值取自 Prefs，由播放器侧处理。 */
+    val loudnessNormalize: Boolean = false,
     /** 投屏/外部直链播放（无站内视频身份，弹幕/字幕/历史/心跳均不适用）。 */
     val isExternalMedia: Boolean = false,
 ) {

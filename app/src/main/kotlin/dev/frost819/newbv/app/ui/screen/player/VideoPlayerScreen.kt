@@ -83,6 +83,8 @@ fun VideoPlayerScreen(
     val subtitleId by subtitleViewModel.subtitleId.collectAsStateWithLifecycle()
     val subtitleData by subtitleViewModel.subtitleData.collectAsStateWithLifecycle()
     val subtitleList by subtitleViewModel.subtitleList.collectAsStateWithLifecycle()
+    val secondarySubtitleId by subtitleViewModel.secondarySubtitleId.collectAsStateWithLifecycle()
+    val secondarySubtitleData by subtitleViewModel.secondarySubtitleData.collectAsStateWithLifecycle()
     val sharedState by playerViewModel.videoSharedState.collectAsStateWithLifecycle()
 
     // 播放列表与相关视频：直接观察共享仓库
@@ -112,6 +114,8 @@ fun VideoPlayerScreen(
             subtitleId,
             subtitleData,
             subtitleList,
+            secondarySubtitleId,
+            secondarySubtitleData,
             videoList,
             relatedVideosRaw,
             uiState.aid,
@@ -121,6 +125,8 @@ fun VideoPlayerScreen(
                 subtitleState = subtitleState,
                 subtitleId = subtitleId,
                 subtitleData = subtitleData,
+                secondarySubtitleId = secondarySubtitleId,
+                secondarySubtitleData = secondarySubtitleData,
                 subtitleList = subtitleList,
                 videoList = videoList,
                 // 仅当详情归属当前视频时展示，防止切集瞬间闪现旧相关视频
@@ -331,6 +337,8 @@ fun VideoPlayerScreen(
         },
         onDanmakuSettingChange = { action -> danmakuViewModel.updateDanmakuState(action) },
         onSubtitleChange = { subtitle -> subtitleViewModel.selectSubtitle(subtitle.id) },
+        onSecondarySubtitleChange = { subtitle -> subtitleViewModel.selectSecondarySubtitle(subtitle.id) },
+        onLoudnessNormalizeChange = { enabled -> playerViewModel.setLoudnessNormalize(enabled) },
         onSubtitleSettingChange = { action -> subtitleViewModel.updateSubtitleState(action) },
         onRelatedVideoClicked = { video: VideoCardData ->
             logger.info { "[CARD] relatedVideo aid=${video.avid}, cid=${video.cid ?: 0L}, epid=${video.epid}" }

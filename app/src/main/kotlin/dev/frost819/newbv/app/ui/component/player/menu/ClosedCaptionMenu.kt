@@ -14,15 +14,17 @@ import dev.frost819.newbv.biliapi.entity.video.SubtitleType
  * 字幕设置面板。
  *
  * 双列布局：左侧为选项值面板（RadioMenuList / StepLessMenuItem），右侧为子项列表。
- * 子项包括：开关、大小、透明度、底部间距。
+ * 子项包括：开关、副字幕、大小、透明度、底部间距；主/副字幕可分别选择不同语言（双语同屏）。
  *
  * @param modifier 修饰符
- * @param currentSubtitleId 当前字幕 ID（-1 表示关闭）
+ * @param currentSubtitleId 当前主字幕 ID（-1 表示关闭）
  * @param availableSubtitleTracks 可用字幕轨道列表
  * @param currentFontSize 当前字体大小（sp）
  * @param currentOpacity 当前背景透明度
  * @param currentPadding 当前底部间距（dp）
- * @param onSubtitleChange 字幕轨道变化回调
+ * @param currentSecondarySubtitleId 当前副字幕 ID（-1 表示关闭）
+ * @param onSubtitleChange 主字幕轨道变化回调
+ * @param onSecondarySubtitleChange 副字幕轨道变化回调
  * @param onSubtitleSizeChange 字体大小变化回调
  * @param onSubtitleBackgroundOpacityChange 透明度变化回调
  * @param onSubtitleBottomPadding 底部间距变化回调
@@ -33,11 +35,13 @@ import dev.frost819.newbv.biliapi.entity.video.SubtitleType
 fun ClosedCaptionMenuList(
     modifier: Modifier = Modifier,
     currentSubtitleId: Long,
+    currentSecondarySubtitleId: Long,
     availableSubtitleTracks: List<Subtitle>,
     currentFontSize: Int,
     currentOpacity: Float,
     currentPadding: Int,
     onSubtitleChange: (Subtitle) -> Unit,
+    onSecondarySubtitleChange: (Subtitle) -> Unit,
     onSubtitleSizeChange: (Int) -> Unit,
     onSubtitleBackgroundOpacityChange: (Float) -> Unit,
     onSubtitleBottomPadding: (Int) -> Unit,
@@ -56,6 +60,15 @@ fun ClosedCaptionMenuList(
                     items = availableSubtitleTracks.map { it.toMenuLabel() },
                     selected = availableSubtitleTracks.indexOfFirst { it.id == currentSubtitleId },
                     onSelectedChanged = { onSubtitleChange(availableSubtitleTracks[it]) },
+                    onFocusBackToParent = backToMenu,
+                )
+
+            VideoPlayerClosedCaptionMenuItem.Secondary ->
+                RadioMenuList(
+                    modifier = itemModifier,
+                    items = availableSubtitleTracks.map { it.toMenuLabel() },
+                    selected = availableSubtitleTracks.indexOfFirst { it.id == currentSecondarySubtitleId },
+                    onSelectedChanged = { onSecondarySubtitleChange(availableSubtitleTracks[it]) },
                     onFocusBackToParent = backToMenu,
                 )
 

@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -17,6 +18,7 @@ enum class VideoPlayerMenuNavItem(
     Picture("画质", Icons.Outlined.Image),
     Danmaku("弹幕", Icons.Outlined.ClearAll),
     ClosedCaption("字幕", Icons.Outlined.ClosedCaption),
+    More("更多", Icons.Outlined.MoreHoriz),
 }
 
 /** 画质设置子项。 */
@@ -49,9 +51,17 @@ enum class VideoPlayerClosedCaptionMenuItem(
     val displayName: String,
 ) {
     Switch("开关"),
+    Secondary("副字幕"),
     Size("大小"),
     Opacity("不透明度"),
     Padding("间距"),
+}
+
+/** 「更多」菜单子项（定时关闭 / 音量均衡）。 */
+enum class VideoPlayerMoreMenuItem(
+    val displayName: String,
+) {
+    LoudnessNormalize("音量均衡"),
 }
 
 /**

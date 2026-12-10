@@ -206,4 +206,18 @@ class SubtitleViewModelTest {
             advanceUntilIdle()
             assertThat(viewModel.subtitleId.value).isEqualTo(-1L)
         }
+
+    @Test
+    fun `selectSecondarySubtitle with -1 closes secondary track`() = runBlocking {
+        viewModel.selectSecondarySubtitle(-1L)
+        assertThat(viewModel.secondarySubtitleId.value).isEqualTo(-1L)
+        assertThat(viewModel.secondarySubtitleData.value).isEmpty()
+    }
+
+    @Test
+    fun `clearSubtitle resets secondary track`() = runBlocking {
+        viewModel.clearSubtitle()
+        assertThat(viewModel.secondarySubtitleId.value).isEqualTo(-1L)
+        assertThat(viewModel.secondarySubtitleData.value).isEmpty()
+    }
 }

@@ -10,6 +10,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -62,6 +64,14 @@ class ExoMediaPlayer(
 
     private var playerEventListener: VideoPlayerListener? = null
 
+    /** 音量均衡处理器：常驻音频链，`enabled` 负责运行时开关（见类注释）。 */
+    private val loudnessNormalizeProcessor = LoudnessNormalizeProcessor()
+
+    /** 切换音量均衡开关（运行中生效，无需重建播放器）。 */
+    fun setLoudnessNormalizeEnabled(enabled: Boolean) {
+        loudnessNormalizeProcessor.enabled = enabled
+    }
+
     /** 播放器与包装对象具有相同生命周期，只创建一次。 */
     val mPlayer: ExoPlayer
 
@@ -106,6 +116,7 @@ class ExoMediaPlayer(
         )
 
     init {
+        loudnessNormalizeProcessor.enabled = options.loudnessNormalize
         mPlayer = createPlayer()
     }
 
@@ -115,7 +126,23 @@ class ExoMediaPlayer(
 
     private fun createPlayer(): ExoPlayer {
         val renderersFactory =
-            DefaultRenderersFactory(context).apply {
+            object : DefaultRenderersFactory(context) {
+                /**
+                 * 自定义音频 Sink：注入音量均衡处理器。
+                 *
+                 * 处理器常驻链路，开关通过处理器内部标志切换；因此这里只需要在 build 时挂一次。
+                 */
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioTrackPlaybackParams: Boolean,
+                ): AudioSink =
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(loudnessNormalizeProcessor))
+                        .build()
+            }.apply {
                 if (options.enableSoftwareVideoDecoder) {
                     // 强制软件解码：只选择 OMX.google.* / c2.android.* 开头的解码器
                     setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->

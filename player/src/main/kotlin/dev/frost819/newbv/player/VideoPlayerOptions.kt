@@ -8,10 +8,12 @@ package dev.frost819.newbv.player
  * @param enableSoftwareVideoDecoder 是否强制使用软件视频解码（用于不支持硬解的编码）
  * @param cdnRacingEnabled 是否启用 CDN 竞速下载（多主机换宿竞速 + 原生回退，
  *   见 [dev.frost819.newbv.player.racing.RacingDataSource]）
+ * @param loudnessNormalize 是否启用音量均衡（响度归一），见 LoudnessNormalizeProcessor
  */
 data class VideoPlayerOptions(
     val userAgent: String? = null,
     val referer: String? = null,
     val enableSoftwareVideoDecoder: Boolean = false,
     val cdnRacingEnabled: Boolean = false,
+    val loudnessNormalize: Boolean = false,
 )

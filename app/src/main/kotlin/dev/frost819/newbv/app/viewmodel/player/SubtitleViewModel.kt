@@ -63,8 +63,20 @@ class SubtitleViewModel
         private val _subtitleData =
             MutableStateFlow<List<dev.frost819.newbv.bilisubtitle.entity.SubtitleItem>>(emptyList())
         val subtitleData = _subtitleData.asStateFlow()
+
+        private val _secondarySubtitleId = MutableStateFlow(-1L)
+
+        /** 副字幕轨道 id（-1 表示未开启）。 */
+        val secondarySubtitleId = _secondarySubtitleId.asStateFlow()
+
+        private val _secondarySubtitleData =
+            MutableStateFlow<List<dev.frost819.newbv.bilisubtitle.entity.SubtitleItem>>(emptyList())
+
+        /** 副字幕条目数据（主/副双语同屏时由 [BottomSubtitle] 渲染第二行）。 */
+        val secondarySubtitleData = _secondarySubtitleData.asStateFlow()
         private var listJob: Job? = null
         private var trackJob: Job? = null
+        private var secondaryTrackJob: Job? = null
 
         /**
          * 加载字幕列表。
@@ -104,9 +116,12 @@ class SubtitleViewModel
         fun clearSubtitle() {
             listJob?.cancel()
             trackJob?.cancel()
+            secondaryTrackJob?.cancel()
             _subtitleList.update { emptyList() }
             _subtitleId.update { -1L }
             _subtitleData.update { emptyList() }
+            _secondarySubtitleId.update { -1L }
+            _secondarySubtitleData.update { emptyList() }
         }
 
         /**
@@ -138,6 +153,41 @@ class SubtitleViewModel
                 }.onFailure { e ->
                     e.rethrowUnlessTimeout()
                     logger.warn { "Load subtitle failed: $e" }
+                }
+            }
+        }
+
+        /**
+         * 选择并加载副字幕轨道（主/副双语同屏）。
+         *
+         * 与 [selectSubtitle] 相互独立：主字幕与副字幕可分别选择不同语言，
+         * 也可只开副字幕；id = -1 关闭副字幕。
+         *
+         * @param id 字幕 ID，-1 表示关闭副字幕
+         */
+        fun selectSecondarySubtitle(id: Long) {
+            secondaryTrackJob?.cancel()
+            if (id == -1L) {
+                _secondarySubtitleId.update { -1L }
+                _secondarySubtitleData.update { emptyList() }
+                return
+            }
+
+            val subtitle = _subtitleList.value.find { it.id == id } ?: return
+            secondaryTrackJob = viewModelScope.launch {
+                runCatching {
+                    val data = withTimeout(LOAD_TIMEOUT_MS) {
+                        withContext(Dispatchers.IO) {
+                            val responseText = httpClient.get(subtitle.url).bodyAsText()
+                            SubtitleParser.fromBccString(responseText)
+                        }
+                    }
+                    currentCoroutineContext().ensureActive()
+                    _secondarySubtitleId.update { id }
+                    _secondarySubtitleData.update { data }
+                }.onFailure { e ->
+                    e.rethrowUnlessTimeout()
+                    logger.warn { "Load secondary subtitle failed: $e" }
                 }
             }
         }

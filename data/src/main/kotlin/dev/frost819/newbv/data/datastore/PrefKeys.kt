@@ -83,6 +83,9 @@ internal object PrefKeys {
     val showPersistentSeek = booleanPreferencesKey("show_persistent_seek")
     val showPlayerDebugInfo = booleanPreferencesKey("show_player_debug_info")
 
+    // 播放器音频：音量均衡（响度归一），见 player 模块 LoudnessNormalizeProcessor
+    val loudnessNormalize = booleanPreferencesKey("loudness_normalize")
+
     // ===== 应用界面 =====
     val density = floatPreferencesKey("density")
 

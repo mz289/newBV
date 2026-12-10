@@ -94,9 +94,11 @@ fun MenuController(
     onMergeModeChange: (DanmakuMergeMode) -> Unit = {},
     onBlockLevelChange: (Int) -> Unit = {},
     onSubtitleChange: (Subtitle) -> Unit,
+    onSecondarySubtitleChange: (Subtitle) -> Unit = {},
     onSubtitleSizeChange: (Int) -> Unit,
     onSubtitleBackgroundOpacityChange: (Float) -> Unit,
     onSubtitleBottomPadding: (Int) -> Unit,
+    onLoudnessNormalizeChange: (Boolean) -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
 
@@ -138,9 +140,11 @@ fun MenuController(
                 onMergeModeChange = onMergeModeChange,
                 onBlockLevelChange = onBlockLevelChange,
                 onSubtitleChange = onSubtitleChange,
+                onSecondarySubtitleChange = onSecondarySubtitleChange,
                 onSubtitleSizeChange = onSubtitleSizeChange,
                 onSubtitleBackgroundOpacityChange = onSubtitleBackgroundOpacityChange,
                 onSubtitleBottomPadding = onSubtitleBottomPadding,
+                onLoudnessNormalizeChange = onLoudnessNormalizeChange,
             )
         }
     }
@@ -170,9 +174,11 @@ private fun MenuControllerContent(
     onMergeModeChange: (DanmakuMergeMode) -> Unit,
     onBlockLevelChange: (Int) -> Unit,
     onSubtitleChange: (Subtitle) -> Unit,
+    onSecondarySubtitleChange: (Subtitle) -> Unit = {},
     onSubtitleSizeChange: (Int) -> Unit,
     onSubtitleBackgroundOpacityChange: (Float) -> Unit,
     onSubtitleBottomPadding: (Int) -> Unit,
+    onLoudnessNormalizeChange: (Boolean) -> Unit = {},
 ) {
     var selectedNavItem by remember { mutableStateOf(VideoPlayerMenuNavItem.PlaySpeed) }
     var focusState by remember { mutableStateOf(MenuFocusState.MenuNav) }
@@ -212,9 +218,11 @@ private fun MenuControllerContent(
                     onBlockLevelChange = onBlockLevelChange,
                     onFocusStateChange = { focusState = it },
                     onSubtitleChange = onSubtitleChange,
+                    onSecondarySubtitleChange = onSecondarySubtitleChange,
                     onSubtitleSizeChange = onSubtitleSizeChange,
                     onSubtitleBackgroundOpacityChange = onSubtitleBackgroundOpacityChange,
                     onSubtitleBottomPadding = onSubtitleBottomPadding,
+                    onLoudnessNormalizeChange = onLoudnessNormalizeChange,
                 )
                 MenuNavList(
                     modifier =
@@ -266,9 +274,11 @@ private fun MenuList(
     onBlockLevelChange: (Int) -> Unit,
     onFocusStateChange: (MenuFocusState) -> Unit,
     onSubtitleChange: (Subtitle) -> Unit,
+    onSecondarySubtitleChange: (Subtitle) -> Unit = {},
     onSubtitleSizeChange: (Int) -> Unit,
     onSubtitleBackgroundOpacityChange: (Float) -> Unit,
     onSubtitleBottomPadding: (Int) -> Unit,
+    onLoudnessNormalizeChange: (Boolean) -> Unit = {},
 ) {
     Box(contentAlignment = Alignment.Center) {
         when (selectedNavMenu) {
@@ -340,17 +350,26 @@ private fun MenuList(
                     }
                 ClosedCaptionMenuList(
                     currentSubtitleId = overlayState.subtitleId,
+                    currentSecondarySubtitleId = overlayState.secondarySubtitleId,
                     availableSubtitleTracks = subtitleTracks,
                     currentFontSize = overlayState.subtitleState.fontSize,
                     currentOpacity = overlayState.subtitleState.opacity,
                     currentPadding = overlayState.subtitleState.bottomPadding,
                     onSubtitleChange = onSubtitleChange,
+                    onSecondarySubtitleChange = onSecondarySubtitleChange,
                     onSubtitleSizeChange = onSubtitleSizeChange,
                     onSubtitleBackgroundOpacityChange = onSubtitleBackgroundOpacityChange,
                     onSubtitleBottomPadding = onSubtitleBottomPadding,
                     onFocusStateChange = onFocusStateChange,
                 )
             }
+
+            VideoPlayerMenuNavItem.More ->
+                MoreMenuList(
+                    loudnessNormalize = uiState.loudnessNormalize,
+                    onLoudnessNormalizeChange = onLoudnessNormalizeChange,
+                    onFocusStateChange = onFocusStateChange,
+                )
         }
     }
 }

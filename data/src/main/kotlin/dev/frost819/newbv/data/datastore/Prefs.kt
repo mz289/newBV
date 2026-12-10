@@ -306,6 +306,17 @@ object Prefs {
     /** 显示常显进度条。 */
     var showPersistentSeek by pref(PrefKeys.showPersistentSeek, false)
 
+    /**
+     * 音量均衡（响度归一）。
+     *
+     * 开启后播放器音频链插入响度归一处理器（媒体3 `AudioProcessor`），
+     * 不同视频的平均响度趋于一致；非 16bit PCM 音轨自动旁路。
+     */
+    var loudnessNormalize by pref(
+        PrefKeys.loudnessNormalize,
+        false,
+    )
+
     /** 显示播放器调试信息。 */
     var showPlayerDebugInfo by pref(PrefKeys.showPlayerDebugInfo, false)
 

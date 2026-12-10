@@ -2,6 +2,7 @@ package dev.frost819.newbv.app.ui.component.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -51,8 +52,10 @@ fun BottomSubtitle(
     fontSize: TextUnit,
     opacity: Float,
     padding: Dp,
+    secondarySubtitleData: List<SubtitleItem> = emptyList(),
 ) {
     var currentText by remember { mutableStateOf("") }
+    var secondaryText by remember { mutableStateOf("") }
 
     LaunchedEffect(subtitleData, currentTime) {
         runCatching {
@@ -61,22 +64,66 @@ fun BottomSubtitle(
         }
     }
 
+    // 副字幕与主字幕独立查找：主字幕关闭（空列表）时副字幕仍可单独显示
+    LaunchedEffect(secondarySubtitleData, currentTime) {
+        runCatching {
+            secondaryText = secondarySubtitleData.find { it.isShowing(currentTime) }?.content.orEmpty()
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
-        if (currentText.isNotEmpty()) {
-            Text(
+        if (currentText.isNotEmpty() || secondaryText.isNotEmpty()) {
+            Column(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = padding)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(Color.Black.copy(alpha = opacity))
-                        .padding(vertical = 4.dp, horizontal = 12.dp),
-                text = currentText,
-                fontSize = fontSize,
-                textAlign = TextAlign.Center,
-            )
+                        .padding(bottom = padding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (currentText.isNotEmpty()) {
+                    SubtitleLine(
+                        text = currentText,
+                        fontSize = fontSize,
+                        opacity = opacity,
+                    )
+                }
+                if (secondaryText.isNotEmpty()) {
+                    // 副字幕字号略小（0.8x），与主字幕区分主次
+                    SubtitleLine(
+                        text = secondaryText,
+                        fontSize = fontSize * 0.8f,
+                        opacity = opacity,
+                    )
+                }
+            }
         }
     }
+}
+
+/**
+ * 单行字幕胶囊（半透明黑底、圆角）。
+ *
+ * @param text 字幕文本
+ * @param fontSize 字号
+ * @param opacity 背景不透明度
+ */
+@Composable
+private fun SubtitleLine(
+    text: String,
+    fontSize: TextUnit,
+    opacity: Float,
+) {
+    Text(
+        modifier =
+            Modifier
+                .padding(vertical = 2.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(Color.Black.copy(alpha = opacity))
+                .padding(vertical = 4.dp, horizontal = 12.dp),
+        text = text,
+        fontSize = fontSize,
+        textAlign = TextAlign.Center,
+    )
 }
 
 // region Previews
