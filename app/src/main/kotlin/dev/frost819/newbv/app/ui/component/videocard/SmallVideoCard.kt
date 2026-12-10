@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
@@ -54,8 +56,11 @@ import dev.frost819.newbv.core.interaction.InputMethod
 import dev.frost819.newbv.core.interaction.currentInputMethod
 import dev.frost819.newbv.core.theme.LocalFocusOutlineColor
 
-/** 封面圆角（P1-2）：小圆角让封面成为主角，避免大圆角的"贴纸感"。 */
-private val coverShape = RoundedCornerShape(8.dp)
+/** 封面圆角（P1-2）：小圆角让封面成为主角，避免大圆角的"贴纸感"；封面叠层（多选蒙层等）须按同一形状裁切。 */
+internal val SmallVideoCardCoverShape: Shape = RoundedCornerShape(8.dp)
+
+/** 封面圆角（[SmallVideoCardCoverShape]）的文件内简称。 */
+private val coverShape: Shape get() = SmallVideoCardCoverShape
 
 /**
  * 小型视频卡片。
@@ -78,6 +83,8 @@ private val coverShape = RoundedCornerShape(8.dp)
  * @param onGoToDetailPage 详情页回调（null 时不显示按钮）。
  * @param onGoToUpPage UP 主页回调（null 时不显示按钮）。
  * @param onRemoveWatchLater 移除稍后再看回调（null 时不显示按钮）。
+ * @param coverOverlay 封面叠层插槽（如多选蒙层）：绘制在封面内容之上、与封面同尺寸同圆角，
+ *   不遮挡标题区；null 不绘制。
  */
 @Composable
 fun SmallVideoCard(
@@ -88,6 +95,7 @@ fun SmallVideoCard(
     onGoToDetailPage: (() -> Unit)? = null,
     onGoToUpPage: (() -> Unit)? = null,
     onRemoveWatchLater: (() -> Unit)? = null,
+    coverOverlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     var showActions by remember { mutableStateOf(false) }
     var releaseLongPress by remember { mutableStateOf(false) }
@@ -348,6 +356,8 @@ fun SmallVideoCard(
                     badge = data.badge,
                 )
             }
+
+            coverOverlay?.invoke(this)
         }
 
         CardInfo(
