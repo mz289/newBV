@@ -9,12 +9,15 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -109,7 +112,8 @@ internal data class SponsorSegmentEntry(
  * 社区整体迁移到 [BilibiliSponsorBlock/server]：
  *
  * - 节点清单由官方 server list 下发（schemaVersion 4，`servers[].url`，
- *   primary 优先、mirror 兜底）；清单拉取失败时用内置节点，不影响查询。
+ *   primary 优先、mirror 兜底）：缓存过期时后台刷新、不阻塞查询，
+ *   首次查询用内置 primary 兜底，清单不可达也不影响跳过。
  * - 片段接口 `GET {node}/api/skipSegments/{sha256(bvid) 前 4 位}`，
  *   响应 `[{ videoID, segments: [{ UUID, category, actionType, segment: [start, end] }] }]`，
  *   客户端按 videoID 匹配并按 actionType 过滤。
@@ -138,13 +142,18 @@ class SponsorBlockApi
                 }
             }
 
-        /** 节点清单缓存（进程内，24h 刷新；拉取失败不写缓存，下次仍会尝试刷新）。 */
-        private val nodeLock = Mutex()
+        /** 后台刷新清单用的应用级作用域（@Singleton，随进程存活）。 */
+        private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        // 无锁快路径读取 + 锁内校正：@Volatile 保证跨线程可见性
+        /** 节点清单缓存（@Volatile 保证跨线程可见性）。 */
         @Volatile private var cachedNodes: List<String>? = null
-
         @Volatile private var cachedNodesAtMs: Long = 0L
+
+        /** 上次清单刷新尝试时间（失败也记，按 [REFRESH_RETRY_MS] 节流重试）。 */
+        @Volatile private var lastRefreshAtMs: Long = 0L
+
+        /** 清单刷新互斥标记，避免并发重复拉取。 */
+        private val refreshing = AtomicBoolean(false)
 
         /**
          * 获取视频的社区片段。
@@ -160,11 +169,7 @@ class SponsorBlockApi
             if (bvid.isEmpty()) return emptyList()
             val deadline = System.currentTimeMillis() + TOTAL_BUDGET_MS
             val hashPrefix = sponsorHashPrefix(bvid)
-            val nodes =
-                runCatching { resolveNodes(deadline) }
-                    .onFailure { error -> logger.warn { "Failed to resolve nodes: ${error.message}" } }
-                    .getOrDefault(FALLBACK_NODES)
-            for (node in nodes.take(MAX_NODE_ATTEMPTS)) {
+            for (node in availableNodes().take(MAX_NODE_ATTEMPTS)) {
                 val remainingMs = deadline - System.currentTimeMillis()
                 if (remainingMs < MIN_REQUEST_MS) break
                 val result = fetchSegmentsFromNode(node, hashPrefix, bvid, remainingMs.coerceAtMost(NODE_TIMEOUT_MS))
@@ -203,22 +208,35 @@ class SponsorBlockApi
             }.getOrNull()
 
         /**
-         * 解析节点清单：优先缓存，过期后拉取官方清单；拉取失败时用内置节点兜底。
+         * 当前可用节点：缓存未过期直接返回；过期/未缓存时触发后台刷新。
+         *
+         * 刷新不阻塞本次查询（播放优先）：首次查询用内置 primary 兜底，
+         * 刷新成功后后续查询改用官方清单（新的 primary/mirror）。
          */
-        private suspend fun resolveNodes(deadline: Long): List<String> {
+        private fun availableNodes(): List<String> {
             val now = System.currentTimeMillis()
-            cachedNodes?.let { nodes -> if (now - cachedNodesAtMs < NODE_CACHE_TTL_MS) return nodes }
-            return nodeLock.withLock {
-                val lockedNow = System.currentTimeMillis()
-                cachedNodes?.let { nodes -> if (lockedNow - cachedNodesAtMs < NODE_CACHE_TTL_MS) return nodes }
-                val timeoutMs = (deadline - lockedNow).coerceIn(MIN_REQUEST_MS, LIST_TIMEOUT_MS)
-                val fetched = fetchServerList(timeoutMs)
-                if (fetched.isNotEmpty()) {
-                    cachedNodes = fetched
-                    cachedNodesAtMs = System.currentTimeMillis()
-                    return fetched
+            val cached = cachedNodes
+            val expired = cached == null || now - cachedNodesAtMs >= NODE_CACHE_TTL_MS
+            if (expired && now - lastRefreshAtMs >= REFRESH_RETRY_MS) {
+                lastRefreshAtMs = now
+                refreshNodesAsync()
+            }
+            return cached ?: FALLBACK_NODES
+        }
+
+        /** 后台刷新节点清单（失败按 [REFRESH_RETRY_MS] 节流重试，不占查询预算）。 */
+        private fun refreshNodesAsync() {
+            if (!refreshing.compareAndSet(false, true)) return
+            refreshScope.launch {
+                try {
+                    val nodes = fetchServerList(LIST_TIMEOUT_MS)
+                    if (nodes.isNotEmpty()) {
+                        cachedNodes = nodes
+                        cachedNodesAtMs = System.currentTimeMillis()
+                    }
+                } finally {
+                    refreshing.set(false)
                 }
-                cachedNodes ?: FALLBACK_NODES
             }
         }
 
@@ -277,6 +295,9 @@ class SponsorBlockApi
 
             /** 节点清单缓存时长。 */
             const val NODE_CACHE_TTL_MS = 24 * 60 * 60 * 1000L
+
+            /** 清单刷新失败后的重试间隔（避免每个视频都重试拉取）。 */
+            const val REFRESH_RETRY_MS = 15 * 60 * 1000L
 
             /** 最多尝试的节点数（primary + 一个兜底镜像）。 */
             const val MAX_NODE_ATTEMPTS = 2
