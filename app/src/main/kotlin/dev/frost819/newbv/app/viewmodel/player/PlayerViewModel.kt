@@ -527,6 +527,9 @@ class PlayerViewModel
                         }
                         if (sponsorSegments.isNotEmpty()) {
                             logger.info { "SponsorBlock loaded ${sponsorSegments.size} segments for $bvid" }
+                        } else {
+                            // 空结果与"没跑查询"区分开，便于排查服务不可达/无片段
+                            logger.info { "SponsorBlock: no segments for $bvid" }
                         }
                     }
             }

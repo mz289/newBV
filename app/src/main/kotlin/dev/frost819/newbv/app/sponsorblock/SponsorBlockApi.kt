@@ -140,8 +140,11 @@ class SponsorBlockApi
 
         /** 节点清单缓存（进程内，24h 刷新；拉取失败不写缓存，下次仍会尝试刷新）。 */
         private val nodeLock = Mutex()
-        private var cachedNodes: List<String>? = null
-        private var cachedNodesAtMs: Long = 0L
+
+        // 无锁快路径读取 + 锁内校正：@Volatile 保证跨线程可见性
+        @Volatile private var cachedNodes: List<String>? = null
+
+        @Volatile private var cachedNodesAtMs: Long = 0L
 
         /**
          * 获取视频的社区片段。
