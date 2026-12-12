@@ -115,7 +115,7 @@ private val AUDIO_FALLBACK_ORDER = listOf(Audio.A192K, Audio.A132K, Audio.A64K)
  * @param videoInfoRepository 视频信息共享仓库（分集列表、详情）
  * @param authRepository 鉴权仓库（会话凭证）
  * @param favoriteRepository 视频收藏仓库
- * @param sponsorBlockApi SponsorBlock 片段查询 API（bsbsb.top 社区服务器）
+ * @param sponsorBlockApi SponsorBlock 片段查询 API（BilibiliSponsorBlock 社区服务器）
  * @param exoPlayerFactory ExoPlayer 工厂
  * @param videoCapabilityProvider 设备视频解码能力查询器（选流时过滤超能力组合）
  * @param cdnRacingRegistry CDN 换宿注册表（主机池/熔断状态与播放侧成败回报）
@@ -213,7 +213,7 @@ class PlayerViewModel
 
         // ===== SponsorBlock =====
 
-        /** 当前视频的社区片段（bsbsb.top，按 BVID 查询）。 */
+        /** 当前视频的社区片段（BilibiliSponsorBlock 社区服务器，按 BVID 查询）。 */
         private var sponsorSegments: List<SponsorSegment> = emptyList()
 
         /** 本次播放已处理（自动跳过/确认跳过）的片段，不再重复触发。 */

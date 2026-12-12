@@ -274,7 +274,7 @@ object Prefs {
     /**
      * 是否启用 SponsorBlock 片段跳过（默认关闭）。
      *
-     * 开启后播放时会向 bsbsb.top 社区服务器查询当前视频的
+     * 开启后播放时会向 BilibiliSponsorBlock 社区服务器查询当前视频的
      * 推广/片头片尾等片段并按分类策略跳过。
      */
     var sponsorBlockEnabled by pref(PrefKeys.sponsorBlockEnabled, false)

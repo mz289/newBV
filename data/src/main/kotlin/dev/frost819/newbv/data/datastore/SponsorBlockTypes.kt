@@ -29,7 +29,7 @@ enum class SkipPolicy(
 /**
  * SponsorBlock 偏好默认值与编解码。
  *
- * 分类名与 bsbsb.top（Bilibili SponsorBlock 社区服务器）API 保持一致，
+ * 分类名与 BilibiliSponsorBlock 社区服务器 API 保持一致，
  * 策略表持久化为 `分类:策略编码` 的逗号串（如 `sponsor:A,intro:D`）。
  */
 object SponsorBlockDefaults {

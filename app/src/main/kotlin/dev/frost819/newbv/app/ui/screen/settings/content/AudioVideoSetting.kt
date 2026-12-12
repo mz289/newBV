@@ -148,7 +148,7 @@ fun AudioVideoSetting(modifier: Modifier = Modifier) {
         )
         SettingSwitchListItem(
             title = "启用片段跳过",
-            supportText = "播放时从 bsbsb.top 社区查询当前视频的推广、片头片尾等片段并按下方策略跳过",
+            supportText = "播放时从 BilibiliSponsorBlock 社区查询当前视频的推广、片头片尾等片段并按下方策略跳过",
             checked = sponsorBlockEnabled,
             onCheckedChange = {
                 sponsorBlockEnabled = it
